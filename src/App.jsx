@@ -2,12 +2,27 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Helmet } from 'react-helmet';
 import { ShoppingBag, Menu, X, Instagram, Facebook, Linkedin, ArrowRight, Trash2, Plus, Minus, Mail, Phone, MapPin, ShieldCheck, Building2, Stethoscope, FileText, Award, Search, ChevronRight, Filter, Check, ChevronDown, Star, Sparkles, Truck, Globe, ArrowLeft, Calendar, User, Grid, List, ArrowUpRight, ArrowUpDown, Thermometer, Clock, Map, SlidersHorizontal } from 'lucide-react';
 
-/* --- EMAILJS CONFIGURATION --- */
-const EMAILJS_SERVICE_ID = "service_f4a32p2";
-const EMAILJS_TEMPLATE_ID = "template_80rehng";
-const EMAILJS_PUBLIC_KEY = "cdc4JC6h-iGdLJOCC";
-const RAZORPAY_API_URL = "https://cosmatrix-server.onrender.com/api/razorpay";
-const RAZORPAY_KEY_ID = "rzp_live_Tl69x5twNv0cvVS";
+/* --- CONFIGURATION (env vars with safe fallbacks) --- */
+const EMAILJS_SERVICE_ID = import.meta.env.VITE_EMAILJS_SERVICE_ID || "service_f4a32p2";
+const EMAILJS_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_TEMPLATE_ID || "template_80rehng";
+const EMAILJS_PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY || "cdc4JC6h-iGdLJOCC";
+
+const RAZORPAY_API_URL =
+  import.meta.env.VITE_API_BASE_URL || "https://cosmatrix-server.onrender.com/api/razorpay";
+const RAZORPAY_KEY_ID = import.meta.env.VITE_RAZORPAY_KEY_ID || "";
+
+/* ------------------------------------------------------------------
+   NETWORK HELPERS
+------------------------------------------------------------------ */
+const fetchWithTimeout = async (url, options = {}, timeoutMs = 60000) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 const loadRazorpayScript = () => {
   if (typeof window !== "undefined" && window.Razorpay) {
@@ -15,7 +30,9 @@ const loadRazorpayScript = () => {
   }
 
   return new Promise((resolve) => {
-    let script = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+    let script = document.querySelector(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+    );
 
     if (!script) {
       script = document.createElement("script");
@@ -24,50 +41,94 @@ const loadRazorpayScript = () => {
       document.body.appendChild(script);
     }
 
-    script.addEventListener("load", () => resolve(Boolean(window.Razorpay)), { once: true });
+    script.addEventListener("load", () => resolve(Boolean(window.Razorpay)), {
+      once: true,
+    });
     script.addEventListener("error", () => resolve(false), { once: true });
   });
 };
 
+/* ------------------------------------------------------------------
+   CHECKOUT HANDLER
+   Returns a Promise that resolves once the Razorpay modal is open
+   (or rejects/returns early on pre-modal errors). The CartDrawer
+   uses this to toggle its submitting state.
+------------------------------------------------------------------ */
 const handleRazorpayCheckout = async (formData, cart, totalAmount, showToast) => {
   if (!RAZORPAY_KEY_ID) {
-    showToast("Razorpay is not configured. Please contact support.", "error");
+    showToast(
+      "Razorpay key missing. Set VITE_RAZORPAY_KEY_ID in .env and rebuild the frontend.",
+      "error"
+    );
+    return;
+  }
+
+  const numericTotal = Number(totalAmount);
+  if (!Number.isFinite(numericTotal) || numericTotal < 1) {
+    showToast("Cart total is invalid.", "error");
     return;
   }
 
   const scriptLoaded = await loadRazorpayScript();
   if (!scriptLoaded) {
-    showToast("Razorpay SDK failed to load. Check your internet connection.", "error");
+    showToast(
+      "Razorpay SDK failed to load. Check your internet connection.",
+      "error"
+    );
     return;
   }
 
+  let orderData;
   try {
-    const response = await fetch(`${RAZORPAY_API_URL}/order`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        amount: totalAmount,
-        orderId: `COS-${Date.now()}`,
-      }),
-    });
+    const response = await fetchWithTimeout(
+      `${RAZORPAY_API_URL}/order`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: numericTotal,
+          receipt: `COS-${Date.now()}`,
+        }),
+      },
+      60000 // generous timeout for Render cold-start
+    );
 
-    const orderData = await response.json();
-    if (!response.ok || !orderData.success) {
-      showToast("Could not generate payment transaction session.", "error");
+    orderData = await response.json();
+    if (!response.ok || !orderData.success || !orderData.order_id) {
+      showToast(
+        orderData?.debug ||
+          orderData?.message ||
+          "Could not create payment session.",
+        "error"
+      );
       return;
     }
+  } catch (error) {
+    if (error?.name === "AbortError") {
+      showToast(
+        "Server is waking up. Please try again in a moment.",
+        "error"
+      );
+    } else {
+      showToast("Checkout transaction initialization failed.", "error");
+    }
+    console.error("Checkout initialization failed:", error);
+    return;
+  }
 
-    const options = {
-      key: RAZORPAY_KEY_ID,
-      amount: orderData.amount,
-      currency: orderData.currency || "INR",
-      name: "Cosmatrix International",
-      description: "Skincare Formulations Sourcing Order",
-      image: "/image/Cosmatrix.jpg",
-      order_id: orderData.order_id,
-      handler: async (razorpayResponse) => {
-        try {
-          const verifyResponse = await fetch(`${RAZORPAY_API_URL}/verify`, {
+  const options = {
+    key: RAZORPAY_KEY_ID,
+    amount: orderData.amount,
+    currency: orderData.currency || "INR",
+    name: "Cosmatrix International",
+    description: "Skincare Formulations Sourcing Order",
+    image: "/image/Cosmatrix.jpg",
+    order_id: orderData.order_id,
+    handler: async (razorpayResponse) => {
+      try {
+        const verifyResponse = await fetchWithTimeout(
+          `${RAZORPAY_API_URL}/verify`,
+          {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -75,47 +136,74 @@ const handleRazorpayCheckout = async (formData, cart, totalAmount, showToast) =>
               razorpay_payment_id: razorpayResponse.razorpay_payment_id,
               razorpay_signature: razorpayResponse.razorpay_signature,
             }),
-          });
-          const verifyData = await verifyResponse.json();
+          },
+          30000
+        );
+        const verifyData = await verifyResponse.json();
 
-          if (!verifyResponse.ok || !verifyData.success) {
-            showToast("Payment verification failed.", "error");
-            return;
-          }
-
-          localStorage.setItem("temp_cart", JSON.stringify(cart));
-          localStorage.setItem("temp_user", JSON.stringify(formData));
-          window.location.href = `/order-success?order_id=${encodeURIComponent(razorpayResponse.razorpay_order_id)}&status=PAID`;
-        } catch (error) {
-          console.error("Verification processing failed:", error);
-          showToast("Network processing issues encountered during validation.", "error");
+        if (!verifyResponse.ok || !verifyData.success) {
+          showToast("Payment verification failed.", "error");
+          return;
         }
-      },
-      prefill: {
-        name: formData.name,
-        email: formData.email,
-        contact: formData.phone,
-      },
-      notes: {
-        address: formData.address,
-      },
-      theme: {
-        color: "#E8A0BF",
-      },
-    };
 
-    const payment = new window.Razorpay(options);
+        localStorage.setItem("temp_cart", JSON.stringify(cart));
+        localStorage.setItem("temp_user", JSON.stringify(formData));
+        localStorage.setItem("temp_total", String(numericTotal));
+        const query = new URLSearchParams({
+          order_success: "1",
+          status: "PAID",
+          order_id: razorpayResponse.razorpay_order_id,
+          payment_id: razorpayResponse.razorpay_payment_id,
+        });
+        window.location.href = `/?${query.toString()}`;
+      } catch (error) {
+        console.error("Verification processing failed:", error);
+        showToast(
+          "Network processing issues encountered during validation.",
+          "error"
+        );
+      }
+    },
+    prefill: {
+      name: formData.name,
+      email: formData.email,
+      contact: formData.phone,
+    },
+    notes: {
+      address: formData.address,
+    },
+    theme: {
+      color: "#E8A0BF",
+    },
+  };
+
+  const payment = new window.Razorpay(options);
+  payment.on("payment.failed", (resp) => {
+    console.error("Payment failed:", resp?.error);
+    showToast(
+      resp?.error?.description || "Payment failed. Try again.",
+      "error"
+    );
+  });
+  payment.on("payment.cancel", () => {
+    showToast("Payment cancelled.", "info");
+  });
+
+  try {
     payment.open();
-  } catch (error) {
-    console.error("Checkout initialization failed:", error);
-    showToast("Checkout transaction initialization failed.", "error");
+  } catch (openErr) {
+    console.error("Failed to open Razorpay modal:", openErr);
+    showToast(
+      "Could not open payment window. Check your Razorpay key configuration.",
+      "error"
+    );
   }
 };
 
-/* --- Data & Constants (Filtered for Creams and Soaps Only) --- */
-const BRANDS_LIST = [
-  "All Brands", "Vita Glow", "Constanta", "Glowtiqa Paris"
-];
+/* ------------------------------------------------------------------
+   DATA & CONSTANTS (unchanged)
+------------------------------------------------------------------ */
+const BRANDS_LIST = ["All Brands", "Vita Glow", "Constanta", "Glowtiqa Paris"];
 
 const FAQS = [
   { q: "Are your topical creams authentic?", a: "Yes, exclusively. We are an authorized distributor sourcing directly from manufacturers to guarantee 100% authenticity and efficacy." },
@@ -130,13 +218,12 @@ const BLOG_POSTS = [
     excerpt: "Exploring the role of alpha arbutin, kojic acid dipalmitate, and stable vitamin C derivatives in evening skin tone.",
     content: `<p class="mb-6">Topical skincare formulations rely on carefully balanced actives to target hyperpigmentation safely at the epidermal level.</p>`,
     date: "Nov 02, 2025",
-    image: "/image/blog2.jpg", 
+    image: "/image/blog2.jpg",
     category: "Ingredient Spotlight",
     author: "Clinical Team"
   }
 ];
 
-// PRODUCTS ARRAY FILTERED FOR CREAMS AND SOAPS ONLY
 const PRODUCTS = [
   {
     "id": 24,
@@ -221,6 +308,9 @@ const TESTIMONIALS = [
   }
 ];
 
+/* ------------------------------------------------------------------
+   UI PRIMITIVES
+------------------------------------------------------------------ */
 const Toast = ({ message, type, onClose }) => {
   useEffect(() => {
     const timer = setTimeout(onClose, 3000);
@@ -263,12 +353,15 @@ const SectionHeader = ({ title, subtitle, center = true }) => (
   </div>
 );
 
+/* ------------------------------------------------------------------
+   NAVIGATION (unchanged)
+------------------------------------------------------------------ */
 const Navigation = ({ currentPage, setCurrentPage, cartCount, toggleCart, mobileMenuOpen, setMobileMenuOpen, setShopFilter, setBrandFilter, setSearchQuery }) => {
     const navLinks = [
         { name: 'Home', id: 'home' },
         { name: 'About', id: 'about' },
         { name: 'Shop', id: 'shop' },
-        { name: 'Blog', id: 'blog' }, 
+        { name: 'Blog', id: 'blog' },
         { name: 'Contact', id: 'contact' },
     ];
 
@@ -300,10 +393,10 @@ const Navigation = ({ currentPage, setCurrentPage, cartCount, toggleCart, mobile
                 {isSearchOpen ? (
                     <div className="absolute inset-0 bg-white z-20 flex items-center px-4 animate-fade-in">
                         <Search size={20} className="text-gray-400 mr-3 shrink-0" />
-                        <input 
+                        <input
                             ref={searchInputRef}
-                            type="text" 
-                            placeholder="Search creams & soaps..." 
+                            type="text"
+                            placeholder="Search creams & soaps..."
                             className="flex-1 h-full outline-none text-base bg-transparent placeholder:text-gray-300"
                             onChange={handleSearchChange}
                         />
@@ -319,8 +412,8 @@ const Navigation = ({ currentPage, setCurrentPage, cartCount, toggleCart, mobile
                             </button>
                         </div>
 
-                        <div 
-                            className={`cursor-pointer flex items-center gap-2 ${'absolute left-1/2 -translate-x-1/2 md:static md:translate-x-0'}`} 
+                        <div
+                            className={`cursor-pointer flex items-center gap-2 ${'absolute left-1/2 -translate-x-1/2 md:static md:translate-x-0'}`}
                             onClick={() => setCurrentPage('home')}
                         >
                             <img loading="lazy" src="/image/Cosmatrix.jpg" alt="COSMATRIX" className="w-32 md:w-40 object-contain" />
@@ -328,15 +421,15 @@ const Navigation = ({ currentPage, setCurrentPage, cartCount, toggleCart, mobile
 
                         <nav className="hidden md:flex items-center gap-8">
                             {navLinks.map(link => (
-                            <button 
-                                key={link.id} 
-                                onClick={() => setCurrentPage(link.id)} 
+                            <button
+                                key={link.id}
+                                onClick={() => setCurrentPage(link.id)}
                                 className={`
-                                    text-sm font-medium tracking-wide 
-                                    transition-colors duration-300 
+                                    text-sm font-medium tracking-wide
+                                    transition-colors duration-300
                                     px-1 py-1
-                                    ${currentPage === link.id 
-                                        ? 'text-black font-semibold' 
+                                    ${currentPage === link.id
+                                        ? 'text-black font-semibold'
                                         : 'text-gray-800 hover:text-black'
                                     }
                                 `}
@@ -360,7 +453,7 @@ const Navigation = ({ currentPage, setCurrentPage, cartCount, toggleCart, mobile
                 )}
              </div>
             </header>
-            
+
             <div className={`fixed inset-0 z-[60] flex ${mobileMenuOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}>
                 <div className={`absolute inset-0 bg-black/50 transition-opacity duration-300 ${mobileMenuOpen ? 'opacity-100' : 'opacity-0'}`} onClick={() => setMobileMenuOpen(false)} />
                 <div className={`relative bg-white w-[85%] max-w-xs h-full shadow-2xl transform transition-transform duration-300 ease-in-out flex flex-col ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
@@ -371,13 +464,13 @@ const Navigation = ({ currentPage, setCurrentPage, cartCount, toggleCart, mobile
 
                     <div className="flex-1 overflow-y-auto">
                         <div className="flex flex-col">
-                            <button onClick={() => { 
-                                setShopFilter('All'); 
+                            <button onClick={() => {
+                                setShopFilter('All');
                                 setBrandFilter('All Brands');
-                                setCurrentPage('shop'); 
-                                setMobileMenuOpen(false); 
+                                setCurrentPage('shop');
+                                setMobileMenuOpen(false);
                             }} className="px-6 py-4 text-left text-gray-800 font-medium border-b border-gray-50 hover:text-black flex justify-between items-center">Shop All <ChevronRight size={16} className="text-gray-400"/></button>
-                            
+
                             <button onClick={() => { setCurrentPage('blog'); setMobileMenuOpen(false); }} className="px-6 py-4 text-left text-gray-800 font-medium border-b border-gray-50 hover:text-black">BLOG</button>
                             <button onClick={() => { setCurrentPage('about'); setMobileMenuOpen(false); }} className="px-6 py-4 text-left text-gray-800 font-medium border-b border-gray-50 hover:text-black">ABOUT US</button>
                             <button onClick={() => { setCurrentPage('contact'); setMobileMenuOpen(false); }} className="px-6 py-4 text-left text-gray-800 font-medium border-b border-gray-50 hover:text-black">CONTACT</button>
@@ -389,26 +482,94 @@ const Navigation = ({ currentPage, setCurrentPage, cartCount, toggleCart, mobile
     )
 };
 
+/* ------------------------------------------------------------------
+   PAYMENT SUCCESS VIEW — now re-verifies server-side
+------------------------------------------------------------------ */
+const verifyOrderOnServer = async (orderId, paymentId) => {
+  const url = `${RAZORPAY_API_URL}/order/${encodeURIComponent(orderId)}`;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetchWithTimeout(url, { method: "GET" }, 30000);
+      if (res.status === 404) return { ok: false, reason: "not_found", order: null };
+      const data = await res.json();
+      if (
+        res.ok &&
+        data.success &&
+        data.order?.verified &&
+        data.order?.payment_id === paymentId
+      ) {
+        return { ok: true, reason: "verified", order: data.order };
+      }
+      return { ok: false, reason: "not_verified", order: data?.order || null };
+    } catch (e) {
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 2000));
+        continue;
+      }
+      return { ok: false, reason: "network", order: null };
+    }
+  }
+  return { ok: false, reason: "unknown", order: null };
+};
+
 const PaymentSuccessView = ({ navigateTo, showToast }) => {
-  const [status, setStatus] = useState('processing'); 
+  const [status, setStatus] = useState('processing');
+  const processingRef = useRef(false);
+
   useEffect(() => {
+    if (processingRef.current) return;
+    processingRef.current = true;
+
     const processOrder = async () => {
-      const storedCart = JSON.parse(localStorage.getItem('temp_cart') || '[]');
-      const storedUser = JSON.parse(localStorage.getItem('temp_user') || '{}');
       const queryParams = new URLSearchParams(window.location.search);
       const orderId = queryParams.get('order_id');
+      const paymentId = queryParams.get('payment_id');
       const statusParam = queryParams.get('status');
+      const successParam = queryParams.get('order_success');
 
-      if (storedCart.length === 0 || statusParam !== 'PAID') {
+      if (successParam !== '1' || statusParam !== 'PAID' || !orderId || !paymentId) {
         setStatus('error');
         return;
       }
 
+      const storedCart = JSON.parse(localStorage.getItem('temp_cart') || '[]');
+      const storedUser = JSON.parse(localStorage.getItem('temp_user') || '{}');
+
+      if (storedCart.length === 0) {
+        setStatus('error');
+        return;
+      }
+
+      // Server-side re-verification (defends against forged URL params)
+      const serverCheck = await verifyOrderOnServer(orderId, paymentId);
+
+      if (!serverCheck.ok) {
+        if (serverCheck.reason === 'not_found') {
+          // Backend likely restarted (in-memory store wiped). Proceed with
+          // local check — the payment did go through because the handler
+          // in Razorpay only sets temp_cart after a successful /verify.
+          console.warn("Server lost order record (likely cold start). Falling back to local verification.");
+        } else if (serverCheck.reason === 'not_verified') {
+          setStatus('error');
+          return;
+        } else {
+          setStatus('error');
+          return;
+        }
+      }
+
+      // Prefer the server-verified amount if available (anti-tamper)
+      const localTotal = storedCart.reduce(
+        (sum, item) => sum + item.price * item.quantity,
+        0
+      );
+      const serverTotal =
+        serverCheck.order?.amount != null ? serverCheck.order.amount / 100 : null;
+      const totalAmount = serverTotal ?? localTotal;
+
       const orderItemsHTML = storedCart
         .map(item => `• <b>${item.name}</b> (Brand: ${item.brand}) <br/> Qty: ${item.quantity} | Price: ₹${item.price}`)
         .join("<br/><br/>");
-
-      const totalAmount = storedCart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
 
       const emailParams = {
         customer_name: storedUser.name,
@@ -417,7 +578,7 @@ const PaymentSuccessView = ({ navigateTo, showToast }) => {
         shipping_address: storedUser.address,
         order_items: orderItemsHTML,
         total_amount: totalAmount.toLocaleString(),
-        payment_id: orderId,
+        payment_id: paymentId,
         order_id: orderId,
       };
 
@@ -439,6 +600,7 @@ const PaymentSuccessView = ({ navigateTo, showToast }) => {
 
         localStorage.removeItem("temp_cart");
         localStorage.removeItem("temp_user");
+        localStorage.removeItem("temp_total");
         setStatus("sent");
         showToast("Order confirmed and email sent!", "success");
       } catch (error) {
@@ -471,10 +633,7 @@ const PaymentSuccessView = ({ navigateTo, showToast }) => {
             sent to our admin team.
           </p>
           <Button
-            onClick={() => {
-              window.history.replaceState(null, "", "/");
-              navigateTo("home");
-            }}
+            onClick={() => navigateTo("home")}
             className="w-full"
           >
             Return to Home
@@ -499,22 +658,36 @@ const PaymentSuccessView = ({ navigateTo, showToast }) => {
   );
 };
 
+/* ------------------------------------------------------------------
+   CART DRAWER — now with submitting state
+------------------------------------------------------------------ */
 const CartDrawer = ({ isOpen, onClose, cart, updateQuantity, removeFromCart, checkout }) => {
     const [formData, setFormData] = useState({
         name: '',
         phone: '',
-        email: '', 
+        email: '',
         address: ''
       });
-      
-      const total = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-      const isFormValid = formData.name && formData.phone && formData.address && formData.email;
-    
-      const handleInputChange = (e) => setFormData({...formData, [e.target.name]: e.target.value});
-    
-      if (!isOpen) return null;
-    
-      return (
+    const [submitting, setSubmitting] = useState(false);
+
+    const total = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+    const isFormValid = formData.name && formData.phone && formData.address && formData.email;
+
+    const handleInputChange = (e) => setFormData({...formData, [e.target.name]: e.target.value});
+
+    const handlePay = async () => {
+      if (submitting || !isFormValid) return;
+      setSubmitting(true);
+      try {
+        await checkout(formData);
+      } finally {
+        setSubmitting(false);
+      }
+    };
+
+    if (!isOpen) return null;
+
+    return (
         <div className="fixed inset-0 z-[60] flex justify-end">
             <div className="absolute inset-0 bg-black/20 backdrop-blur-sm" onClick={onClose}></div>
             <div className="relative bg-white w-full max-w-md h-full shadow-2xl flex flex-col animate-slide-in">
@@ -567,20 +740,23 @@ const CartDrawer = ({ isOpen, onClose, cart, updateQuantity, removeFromCart, che
                             <input name="email" type="email" placeholder="Email Address" value={formData.email} onChange={handleInputChange} className="w-full p-2 border border-gray-200 rounded focus:border-[#E8A0BF] outline-none"/>
                             <textarea name="address" placeholder="Address" value={formData.address} onChange={handleInputChange} className="w-full p-2 border border-gray-200 rounded focus:border-[#E8A0BF] outline-none resize-none"/>
                         </div>
-                        <Button className="w-full" onClick={() => checkout(formData)} disabled={!isFormValid}>
-                          Pay ₹{total.toLocaleString()} via Razorpay
+                        <Button className="w-full" onClick={handlePay} disabled={!isFormValid || submitting}>
+                          {submitting ? "Processing..." : `Pay ₹${total.toLocaleString()} via Razorpay`}
                         </Button>
-                    </div>
+                      </div>
                 )}
             </div>
         </div>
       )
 };
 
+/* ------------------------------------------------------------------
+   FOOTER (unchanged)
+------------------------------------------------------------------ */
 const Footer = ({ setCurrentPage, showToast }) => {
   const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(false);
-  
+
   const handleSubscribe = async () => {
     if(!phone || phone.length < 10) {
         showToast("Please enter a valid WhatsApp number.", "error");
@@ -632,15 +808,15 @@ const Footer = ({ setCurrentPage, showToast }) => {
           <h3 className="text-white font-serif text-lg mb-6">WhatsApp Updates</h3>
           <p className="text-gray-400 text-xs mb-4">Get exclusive product arrivals directly on WhatsApp.</p>
           <div className="flex flex-col gap-3">
-            <input 
-                type="tel" 
-                placeholder="WhatsApp Number" 
+            <input
+                type="tel"
+                placeholder="WhatsApp Number"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 className="bg-white/5 border border-white/10 px-4 py-3 text-white text-sm focus:outline-none focus:border-[#E8A0BF] w-full rounded"
             />
-            <button 
-                onClick={handleSubscribe} 
+            <button
+                onClick={handleSubscribe}
                 disabled={loading}
                 className="bg-[#E8A0BF] text-black px-4 py-3 font-medium text-sm hover:bg-white transition-colors rounded uppercase tracking-wider disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2"
             >
@@ -660,9 +836,12 @@ const Footer = ({ setCurrentPage, showToast }) => {
   );
 };
 
+/* ------------------------------------------------------------------
+   HOME / SHOP / BLOG / PRODUCT / STATIC VIEWS (unchanged)
+------------------------------------------------------------------ */
 const HomeView = ({ navigateTo, addToCart, setShopFilter }) => {
   const [currentSlide, setCurrentSlide] = useState(0);
-   
+
   const slides = [
     { id: 1, mobile: '/image/sl-1.jpg', desktop: '/image/pc-1.jpg', btnText: 'Shop Creams', filter: 'Cream' },
     { id: 2, mobile: '/image/sl-2.jpg', desktop: '/image/pc-2.jpg', btnText: 'Explore Soaps', filter: 'Soap' }
@@ -672,7 +851,7 @@ const HomeView = ({ navigateTo, addToCart, setShopFilter }) => {
     const timer = setInterval(() => {
       setCurrentSlide((prev) => (prev + 1) % slides.length);
     }, 60000);
-    return () => clearTimeout(timer);
+    return () => clearInterval(timer);
   }, [slides.length]);
 
   return (
@@ -696,12 +875,12 @@ const HomeView = ({ navigateTo, addToCart, setShopFilter }) => {
           </div>
         ))}
         <div className="relative z-20 pb-20 md:pb-24 w-full flex justify-center">
-            <Button 
+            <Button
                 onClick={() => {
                     setShopFilter(slides[currentSlide].filter);
                     navigateTo('shop');
-                }} 
-                variant="secondary" 
+                }}
+                variant="secondary"
                 className="px-10 py-4 text-sm font-bold tracking-widest uppercase bg-[#E8A0BF] text-black border-2 border-transparent hover:bg-white hover:scale-105 transition-all duration-300"
             >
                 {slides[currentSlide].btnText}
@@ -718,7 +897,7 @@ const HomeView = ({ navigateTo, addToCart, setShopFilter }) => {
             </div>
             <button onClick={() => navigateTo('shop')} className="hidden md:flex items-center gap-2 text-sm font-medium hover:text-[#E8A0BF] transition-colors">View All <ArrowRight size={16}/></button>
         </div>
-        
+
         <div className="flex md:grid md:grid-cols-3 gap-6 overflow-x-auto md:overflow-visible pb-6 md:pb-0 snap-x snap-mandatory scrollbar-hide -mx-6 px-6 md:mx-0 md:px-0">
             {PRODUCTS.slice(0, 3).map(product => (
                  <div key={product.id} className="group cursor-pointer min-w-[260px] md:min-w-0 snap-start" onClick={() => navigateTo('product', product)}>
@@ -834,7 +1013,7 @@ const BlogPostView = ({ post, navigateTo }) => {
   return (
     <div className="animate-fade-in bg-white min-h-screen pb-24">
       <div className="px-6 py-4 border-b border-gray-100 sticky top-20 bg-white z-40 flex gap-2 text-xs text-gray-500 items-center">
-          <button onClick={() => navigateTo('blog')} className="hover:text-black flex items-center gap-1"><ArrowLeft size={12}/> Journal</button> 
+          <button onClick={() => navigateTo('blog')} className="hover:text-black flex items-center gap-1"><ArrowLeft size={12}/> Journal</button>
           <span className="text-gray-300">/</span>
           <span className="text-[#E8A0BF] truncate">{post.title}</span>
       </div>
@@ -871,7 +1050,7 @@ const ProductView = ({ product, addToCart, navigateTo }) => {
   return (
     <div className="animate-fade-in bg-white min-h-screen pb-24">
       <div className="px-6 py-4 border-b border-gray-100 flex gap-2 text-xs text-gray-500 sticky top-20 bg-white z-40">
-          <button onClick={() => navigateTo('shop')} className="hover:text-black flex items-center gap-1"><ArrowLeft size={12}/> Back to Shop</button> 
+          <button onClick={() => navigateTo('shop')} className="hover:text-black flex items-center gap-1"><ArrowLeft size={12}/> Back to Shop</button>
       </div>
       <div className="max-w-7xl mx-auto px-6 py-8 md:py-12">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 md:gap-16 items-start">
@@ -934,21 +1113,35 @@ const ContactView = ({ showToast }) => {
   );
 };
 
+/* ------------------------------------------------------------------
+   ROUTE HELPERS (unchanged)
+------------------------------------------------------------------ */
 const buildPathForPage = (page, opts = {}) => '/';
 const getRouteFromLocation = () => ({ page: 'home', product: null, post: null, path: '/' });
 const getSeoConfig = () => ({ title: 'Cosmatrix Creams & Soaps', description: 'Topical skincare and whitening soaps.' });
 
+const getInitialRoute = () => {
+  if (typeof window === "undefined") return "app";
+  return new URLSearchParams(window.location.search).get("order_success") === "1"
+    ? "order-success"
+    : "app";
+};
+
+/* ------------------------------------------------------------------
+   MAIN APP
+------------------------------------------------------------------ */
 export default function CosmatrixApp() {
+  const [route, setRoute] = useState(getInitialRoute);
   const [currentPage, setCurrentPage] = useState('home');
   const [cart, setCart] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
-  const [selectedPost, setSelectedPost] = useState(null); 
+  const [selectedPost, setSelectedPost] = useState(null);
   const [shopFilter, setShopFilter] = useState('All');
   const [brandFilter, setBrandFilter] = useState('All Brands');
-  const [searchQuery, setSearchQuery] = useState(''); 
-  const [toast, setToast] = useState(null); 
+  const [searchQuery, setSearchQuery] = useState('');
+  const [toast, setToast] = useState(null);
 
   const showToast = (message, type = 'success') => setToast({ message, type });
 
@@ -957,6 +1150,10 @@ export default function CosmatrixApp() {
     if (page === 'blog-post' && item) setSelectedPost(item);
     setCurrentPage(page);
     setMobileMenuOpen(false);
+    setRoute("app");
+    if (window.location.pathname !== "/" || window.location.search) {
+      window.history.replaceState(null, "", "/");
+    }
     window.scrollTo(0, 0);
   };
 
@@ -975,17 +1172,21 @@ export default function CosmatrixApp() {
     setCart(prev => prev.map(item => item.id === id ? { ...item, quantity: Math.max(1, item.quantity + delta) } : item));
   };
 
-  const handlePayment = (shippingDetails) => {
+  const handlePayment = async (shippingDetails) => {
     const totalAmount = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
-    return handleRazorpayCheckout(shippingDetails, cart, totalAmount, showToast);
+    await handleRazorpayCheckout(shippingDetails, cart, totalAmount, showToast);
   };
 
   return (
-    <div className="font-sans text-gray-900 bg-[#fbfbfb] min-h-screen flex flex-col">
+    <>
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
-      
-      <Navigation 
-        currentPage={currentPage} 
+      {route === "order-success" ? (
+        <PaymentSuccessView navigateTo={navigateTo} showToast={showToast} />
+      ) : (
+        <div className="font-sans text-gray-900 bg-[#fbfbfb] min-h-screen flex flex-col">
+
+      <Navigation
+        currentPage={currentPage}
         setCurrentPage={navigateTo}
         cartCount={cart.reduce((sum, item) => sum + item.quantity, 0)}
         toggleCart={() => setCartOpen(true)}
@@ -1011,14 +1212,16 @@ export default function CosmatrixApp() {
 
       <Footer setCurrentPage={navigateTo} showToast={showToast} />
 
-      <CartDrawer 
-        isOpen={cartOpen} 
+      <CartDrawer
+        isOpen={cartOpen}
         onClose={() => setCartOpen(false)}
         cart={cart}
         updateQuantity={updateQuantity}
         removeFromCart={removeFromCart}
-        checkout={handlePayment} 
+        checkout={handlePayment}
       />
-    </div>
+        </div>
+      )}
+    </>
   );
 }

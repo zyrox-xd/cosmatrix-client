@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Helmet } from 'react-helmet';
 import { ShoppingBag, Menu, X, Instagram, Facebook, Linkedin, ArrowRight, Trash2, Plus, Minus, Mail, Phone, MapPin, ShieldCheck, Building2, Stethoscope, FileText, Award, Search, ChevronRight, Filter, Check, ChevronDown, Star, Sparkles, Truck, Globe, ArrowLeft, Calendar, User, Grid, List, ArrowUpRight, ArrowUpDown, Thermometer, Clock, Map, SlidersHorizontal } from 'lucide-react';
 
-/* --- CONFIGURATION (env vars with safe fallbacks) --- */
+/* --- CONFIGURATION --- */
 const EMAILJS_SERVICE_ID = import.meta.env.VITE_EMAILJS_SERVICE_ID || "service_f4a32p2";
 const EMAILJS_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_TEMPLATE_ID || "template_80rehng";
 const EMAILJS_PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY || "cdc4JC6h-iGdLJOCC";
@@ -12,16 +12,85 @@ const RAZORPAY_API_URL =
 const RAZORPAY_KEY_ID = import.meta.env.VITE_RAZORPAY_KEY_ID || "";
 
 /* ------------------------------------------------------------------
-   NETWORK HELPERS
+   ✅ FIX: DEFENSIVE FETCH HELPER — never throws, returns structured result
 ------------------------------------------------------------------ */
-const fetchWithTimeout = async (url, options = {}, timeoutMs = 60000) => {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+const fetchJson = async (url, options = {}, timeoutMs = 60000) => {
+  let response;
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
+    if (typeof AbortController !== "undefined") {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        response = await fetch(url, { ...options, signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    } else {
+      response = await fetch(url, options);
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      kind: err?.name === "AbortError" ? "timeout" : "network",
+      error: err,
+      data: null,
+    };
   }
+
+  const contentType = response.headers.get("content-type") || "";
+  const rawText = await response.text();
+
+  let data = null;
+  if (contentType.includes("application/json")) {
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      data = null;
+    }
+  }
+
+  if (data === null) {
+    return {
+      ok: false,
+      status: response.status,
+      kind: "non-json",
+      error: null,
+      rawText: rawText.slice(0, 500),
+      data: null,
+    };
+  }
+
+  return { ok: response.ok, status: response.status, kind: "json", data };
+};
+
+/* ------------------------------------------------------------------
+   ✅ FIX: RAZORPAY KEY RESOLVER — env var with backend fallback
+------------------------------------------------------------------ */
+let _cachedRazorpayKey = null;
+
+const resolveRazorpayKey = async () => {
+  if (_cachedRazorpayKey) return _cachedRazorpayKey;
+
+  // 1. Prefer build-time env var
+  const fromEnv = RAZORPAY_KEY_ID;
+  if (fromEnv && fromEnv.startsWith("rzp_")) {
+    _cachedRazorpayKey = fromEnv;
+    return _cachedRazorpayKey;
+  }
+
+  // 2. Fall back to backend /health (key is public by design)
+  try {
+    const res = await fetchJson(`${RAZORPAY_API_URL}/health`, {}, 10000);
+    if (res.ok && res.data?.keyId && res.data.keyId.startsWith("rzp_")) {
+      _cachedRazorpayKey = res.data.keyId;
+      return _cachedRazorpayKey;
+    }
+  } catch (e) {
+    console.warn("Could not fetch Razorpay key from backend:", e);
+  }
+
+  return null;
 };
 
 const loadRazorpayScript = () => {
@@ -49,15 +118,13 @@ const loadRazorpayScript = () => {
 };
 
 /* ------------------------------------------------------------------
-   CHECKOUT HANDLER
-   Returns a Promise that resolves once the Razorpay modal is open
-   (or rejects/returns early on pre-modal errors). The CartDrawer
-   uses this to toggle its submitting state.
+   ✅ FIX: CHECKOUT HANDLER — clear errors for every failure mode
 ------------------------------------------------------------------ */
 const handleRazorpayCheckout = async (formData, cart, totalAmount, showToast) => {
-  if (!RAZORPAY_KEY_ID) {
+  const keyId = await resolveRazorpayKey();
+  if (!keyId) {
     showToast(
-      "Razorpay key missing. Set VITE_RAZORPAY_KEY_ID in .env and rebuild the frontend.",
+      "Razorpay is not configured. Add VITE_RAZORPAY_KEY_ID to .env (or check /health).",
       "error"
     );
     return;
@@ -78,46 +145,65 @@ const handleRazorpayCheckout = async (formData, cart, totalAmount, showToast) =>
     return;
   }
 
-  let orderData;
-  try {
-    const response = await fetchWithTimeout(
-      `${RAZORPAY_API_URL}/order`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          amount: numericTotal,
-          receipt: `COS-${Date.now()}`,
-        }),
-      },
-      60000 // generous timeout for Render cold-start
-    );
+  // ---- Step A: create order on backend ----
+  const orderRes = await fetchJson(
+    `${RAZORPAY_API_URL}/order`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        amount: numericTotal,
+        receipt: `COS-${Date.now()}`,
+      }),
+    },
+    60000
+  );
 
-    orderData = await response.json();
-    if (!response.ok || !orderData.success || !orderData.order_id) {
-      showToast(
-        orderData?.debug ||
-          orderData?.message ||
-          "Could not create payment session.",
-        "error"
-      );
-      return;
-    }
-  } catch (error) {
-    if (error?.name === "AbortError") {
-      showToast(
-        "Server is waking up. Please try again in a moment.",
-        "error"
-      );
-    } else {
-      showToast("Checkout transaction initialization failed.", "error");
-    }
-    console.error("Checkout initialization failed:", error);
+  // ---- Handle every failure mode explicitly ----
+  if (orderRes.kind === "timeout") {
+    showToast(
+      "Server is waking up (cold start). Please try again in 30 seconds.",
+      "error"
+    );
+    return;
+  }
+  if (orderRes.kind === "network") {
+    console.error("Network error:", orderRes.error);
+    showToast(
+      "Cannot reach payment server. Check your connection or try again shortly.",
+      "error"
+    );
+    return;
+  }
+  if (orderRes.kind === "non-json") {
+    console.error(
+      `Backend returned non-JSON (HTTP ${orderRes.status}):`,
+      orderRes.rawText
+    );
+    showToast(
+      orderRes.status >= 500
+        ? "Payment server is starting up. Please retry in 30 seconds."
+        : `Unexpected server response (HTTP ${orderRes.status}). Please retry.`,
+      "error"
+    );
+    return;
+  }
+  if (!orderRes.ok || !orderRes.data?.success || !orderRes.data?.order_id) {
+    console.error("Order creation failed:", orderRes.data);
+    showToast(
+      orderRes.data?.debug ||
+        orderRes.data?.message ||
+        "Could not create payment session.",
+      "error"
+    );
     return;
   }
 
+  const orderData = orderRes.data;
+
+  // ---- Step B: open Razorpay modal ----
   const options = {
-    key: RAZORPAY_KEY_ID,
+    key: keyId,
     amount: orderData.amount,
     currency: orderData.currency || "INR",
     name: "Cosmatrix International",
@@ -125,66 +211,56 @@ const handleRazorpayCheckout = async (formData, cart, totalAmount, showToast) =>
     image: "/image/Cosmatrix.jpg",
     order_id: orderData.order_id,
     handler: async (razorpayResponse) => {
-      try {
-        const verifyResponse = await fetchWithTimeout(
-          `${RAZORPAY_API_URL}/verify`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              razorpay_order_id: razorpayResponse.razorpay_order_id,
-              razorpay_payment_id: razorpayResponse.razorpay_payment_id,
-              razorpay_signature: razorpayResponse.razorpay_signature,
-            }),
-          },
-          30000
-        );
-        const verifyData = await verifyResponse.json();
+      const verifyRes = await fetchJson(
+        `${RAZORPAY_API_URL}/verify`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            razorpay_order_id: razorpayResponse.razorpay_order_id,
+            razorpay_payment_id: razorpayResponse.razorpay_payment_id,
+            razorpay_signature: razorpayResponse.razorpay_signature,
+          }),
+        },
+        30000
+      );
 
-        if (!verifyResponse.ok || !verifyData.success) {
-          showToast("Payment verification failed.", "error");
-          return;
-        }
-
-        localStorage.setItem("temp_cart", JSON.stringify(cart));
-        localStorage.setItem("temp_user", JSON.stringify(formData));
-        localStorage.setItem("temp_total", String(numericTotal));
-        const query = new URLSearchParams({
-          order_success: "1",
-          status: "PAID",
-          order_id: razorpayResponse.razorpay_order_id,
-          payment_id: razorpayResponse.razorpay_payment_id,
-        });
-        window.location.href = `/?${query.toString()}`;
-      } catch (error) {
-        console.error("Verification processing failed:", error);
+      if (!verifyRes.ok || !verifyRes.data?.success) {
+        console.error("Verify failed:", verifyRes);
         showToast(
-          "Network processing issues encountered during validation.",
+          verifyRes.data?.message || "Payment verification failed.",
           "error"
         );
+        return;
       }
+
+      localStorage.setItem("temp_cart", JSON.stringify(cart));
+      localStorage.setItem("temp_user", JSON.stringify(formData));
+      localStorage.setItem("temp_total", String(numericTotal));
+
+      const query = new URLSearchParams({
+        order_success: "1",
+        status: "PAID",
+        order_id: razorpayResponse.razorpay_order_id,
+        payment_id: razorpayResponse.razorpay_payment_id,
+      });
+      window.location.href = `/?${query.toString()}`;
     },
     prefill: {
       name: formData.name,
       email: formData.email,
       contact: formData.phone,
     },
-    notes: {
-      address: formData.address,
-    },
-    theme: {
-      color: "#E8A0BF",
-    },
+    notes: { address: formData.address },
+    theme: { color: "#E8A0BF" },
   };
 
   const payment = new window.Razorpay(options);
   payment.on("payment.failed", (resp) => {
     console.error("Payment failed:", resp?.error);
-    showToast(
-      resp?.error?.description || "Payment failed. Try again.",
-      "error"
-    );
+    showToast(resp?.error?.description || "Payment failed. Try again.", "error");
   });
+  // ✅ FIX: handle modal dismiss
   payment.on("payment.cancel", () => {
     showToast("Payment cancelled.", "info");
   });
@@ -201,7 +277,7 @@ const handleRazorpayCheckout = async (formData, cart, totalAmount, showToast) =>
 };
 
 /* ------------------------------------------------------------------
-   DATA & CONSTANTS (unchanged)
+   DATA & CONSTANTS
 ------------------------------------------------------------------ */
 const BRANDS_LIST = ["All Brands", "Vita Glow", "Constanta", "Glowtiqa Paris"];
 
@@ -354,7 +430,7 @@ const SectionHeader = ({ title, subtitle, center = true }) => (
 );
 
 /* ------------------------------------------------------------------
-   NAVIGATION (unchanged)
+   NAVIGATION
 ------------------------------------------------------------------ */
 const Navigation = ({ currentPage, setCurrentPage, cartCount, toggleCart, mobileMenuOpen, setMobileMenuOpen, setShopFilter, setBrandFilter, setSearchQuery }) => {
     const navLinks = [
@@ -483,24 +559,28 @@ const Navigation = ({ currentPage, setCurrentPage, cartCount, toggleCart, mobile
 };
 
 /* ------------------------------------------------------------------
-   PAYMENT SUCCESS VIEW — now re-verifies server-side
+   ✅ FIX: PAYMENT SUCCESS VIEW — re-verifies server-side
 ------------------------------------------------------------------ */
 const verifyOrderOnServer = async (orderId, paymentId) => {
   const url = `${RAZORPAY_API_URL}/order/${encodeURIComponent(orderId)}`;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const res = await fetchWithTimeout(url, { method: "GET" }, 30000);
-      if (res.status === 404) return { ok: false, reason: "not_found", order: null };
-      const data = await res.json();
+      const res = await fetchJson(url, { method: "GET" }, 30000);
+      if (res.kind === "non-json" && res.status === 404) {
+        return { ok: false, reason: "not_found", order: null };
+      }
+      if (!res.ok && res.status === 404) {
+        return { ok: false, reason: "not_found", order: null };
+      }
       if (
         res.ok &&
-        data.success &&
-        data.order?.verified &&
-        data.order?.payment_id === paymentId
+        res.data?.success &&
+        res.data?.order?.verified &&
+        res.data?.order?.payment_id === paymentId
       ) {
-        return { ok: true, reason: "verified", order: data.order };
+        return { ok: true, reason: "verified", order: res.data.order };
       }
-      return { ok: false, reason: "not_verified", order: data?.order || null };
+      return { ok: false, reason: "not_verified", order: res.data?.order || null };
     } catch (e) {
       if (attempt === 0) {
         await new Promise((r) => setTimeout(r, 2000));
@@ -540,14 +620,13 @@ const PaymentSuccessView = ({ navigateTo, showToast }) => {
         return;
       }
 
-      // Server-side re-verification (defends against forged URL params)
+      // ✅ FIX: Server-side re-verification (defends against forged URL params)
       const serverCheck = await verifyOrderOnServer(orderId, paymentId);
 
       if (!serverCheck.ok) {
         if (serverCheck.reason === 'not_found') {
-          // Backend likely restarted (in-memory store wiped). Proceed with
-          // local check — the payment did go through because the handler
-          // in Razorpay only sets temp_cart after a successful /verify.
+          // Backend restarted (in-memory store wiped). Proceed with local check
+          // — payment succeeded because /verify approved it before redirect.
           console.warn("Server lost order record (likely cold start). Falling back to local verification.");
         } else if (serverCheck.reason === 'not_verified') {
           setStatus('error');
@@ -558,7 +637,7 @@ const PaymentSuccessView = ({ navigateTo, showToast }) => {
         }
       }
 
-      // Prefer the server-verified amount if available (anti-tamper)
+      // Prefer server-verified amount (anti-tamper)
       const localTotal = storedCart.reduce(
         (sum, item) => sum + item.price * item.quantity,
         0
@@ -659,7 +738,7 @@ const PaymentSuccessView = ({ navigateTo, showToast }) => {
 };
 
 /* ------------------------------------------------------------------
-   CART DRAWER — now with submitting state
+   ✅ FIX: CART DRAWER — submitting state prevents double-click
 ------------------------------------------------------------------ */
 const CartDrawer = ({ isOpen, onClose, cart, updateQuantity, removeFromCart, checkout }) => {
     const [formData, setFormData] = useState({
@@ -751,7 +830,7 @@ const CartDrawer = ({ isOpen, onClose, cart, updateQuantity, removeFromCart, che
 };
 
 /* ------------------------------------------------------------------
-   FOOTER (unchanged)
+   FOOTER
 ------------------------------------------------------------------ */
 const Footer = ({ setCurrentPage, showToast }) => {
   const [phone, setPhone] = useState('');
@@ -837,7 +916,7 @@ const Footer = ({ setCurrentPage, showToast }) => {
 };
 
 /* ------------------------------------------------------------------
-   HOME / SHOP / BLOG / PRODUCT / STATIC VIEWS (unchanged)
+   HOME VIEW
 ------------------------------------------------------------------ */
 const HomeView = ({ navigateTo, addToCart, setShopFilter }) => {
   const [currentSlide, setCurrentSlide] = useState(0);
@@ -916,6 +995,9 @@ const HomeView = ({ navigateTo, addToCart, setShopFilter }) => {
   );
 };
 
+/* ------------------------------------------------------------------
+   SHOP VIEW
+------------------------------------------------------------------ */
 const ShopView = ({ navigateTo, addToCart, filter, setFilter, brandFilter, setBrandFilter, searchQuery, setSearchQuery }) => {
   const [viewMode, setViewMode] = useState('grid');
   const [sortBy, setSortBy] = useState('featured');
@@ -1009,6 +1091,9 @@ const ShopView = ({ navigateTo, addToCart, filter, setFilter, brandFilter, setBr
   );
 };
 
+/* ------------------------------------------------------------------
+   BLOG VIEWS
+------------------------------------------------------------------ */
 const BlogPostView = ({ post, navigateTo }) => {
   return (
     <div className="animate-fade-in bg-white min-h-screen pb-24">
@@ -1045,6 +1130,9 @@ const BlogView = ({ navigateTo }) => {
   );
 };
 
+/* ------------------------------------------------------------------
+   PRODUCT VIEW
+------------------------------------------------------------------ */
 const ProductView = ({ product, addToCart, navigateTo }) => {
   const [qty, setQty] = useState(1);
   return (
@@ -1114,12 +1202,8 @@ const ContactView = ({ showToast }) => {
 };
 
 /* ------------------------------------------------------------------
-   ROUTE HELPERS (unchanged)
+   ROUTE HELPERS
 ------------------------------------------------------------------ */
-const buildPathForPage = (page, opts = {}) => '/';
-const getRouteFromLocation = () => ({ page: 'home', product: null, post: null, path: '/' });
-const getSeoConfig = () => ({ title: 'Cosmatrix Creams & Soaps', description: 'Topical skincare and whitening soaps.' });
-
 const getInitialRoute = () => {
   if (typeof window === "undefined") return "app";
   return new URLSearchParams(window.location.search).get("order_success") === "1"
@@ -1144,6 +1228,13 @@ export default function CosmatrixApp() {
   const [toast, setToast] = useState(null);
 
   const showToast = (message, type = 'success') => setToast({ message, type });
+
+  // ✅ FIX: Warm up backend on app mount (eliminates Render cold-start on first checkout)
+  useEffect(() => {
+    fetch(`${RAZORPAY_API_URL}/health`).catch(() => {
+      /* silent — wake-up ping */
+    });
+  }, []);
 
   const navigateTo = (page, item = null) => {
     if (page === 'product' && item) setSelectedProduct(item);

@@ -2656,93 +2656,347 @@ const PaymentSuccessView = ({ navigateTo, showToast }) => {
 /* ------------------------------------------------------------------
    ✅ FIX: CART DRAWER — submitting state prevents double-click
 ------------------------------------------------------------------ */
+/* ------------------------------------------------------------------
+   CART DRAWER (IMPROVED)
+------------------------------------------------------------------ */
 const CartDrawer = ({ isOpen, onClose, cart, updateQuantity, removeFromCart, checkout }) => {
-    const [formData, setFormData] = useState({
-        name: '',
-        phone: '',
-        email: '',
-        address: ''
+  const [step, setStep] = useState('bag'); // 'bag' | 'checkout'
+  const [submitting, setSubmitting] = useState(false);
+  const [formData, setFormData] = useState({
+    name: '',
+    phone: '',
+    email: '',
+    address: ''
+  });
+
+  useEffect(() => {
+    if (!isOpen) {
+      setStep('bag');
+      setSubmitting(false);
+    }
+  }, [isOpen]);
+
+  const itemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const total = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+
+  const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim());
+  const isPhoneValid = formData.phone.replace(/\D/g, '').length >= 10;
+  const isFormValid =
+    formData.name.trim().length >= 2 &&
+    isPhoneValid &&
+    isEmailValid &&
+    formData.address.trim().length >= 6;
+
+  const handleInputChange = (e) => {
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+  };
+
+  const handlePay = async (e) => {
+    if (e) e.preventDefault();
+    if (submitting || !isFormValid) return;
+    setSubmitting(true);
+    try {
+      await checkout({
+        name: formData.name.trim(),
+        phone: formData.phone.trim(),
+        email: formData.email.trim(),
+        address: formData.address.trim()
       });
-    const [submitting, setSubmitting] = useState(false);
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
-    const total = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-    const isFormValid = formData.name && formData.phone && formData.address && formData.email;
+  if (!isOpen) return null;
 
-    const handleInputChange = (e) => setFormData({...formData, [e.target.name]: e.target.value});
+  return (
+    <div className="fixed inset-0 z-[60] flex justify-end">
+      {/* Backdrop */}
+      <div
+        className="absolute inset-0 bg-black/40 backdrop-blur-xs transition-opacity"
+        onClick={onClose}
+      />
 
-    const handlePay = async () => {
-      if (submitting || !isFormValid) return;
-      setSubmitting(true);
-      try {
-        await checkout(formData);
-      } finally {
-        setSubmitting(false);
-      }
-    };
-
-    if (!isOpen) return null;
-
-    return (
-        <div className="fixed inset-0 z-[60] flex justify-end">
-            <div className="absolute inset-0 bg-black/20 backdrop-blur-sm" onClick={onClose}></div>
-            <div className="relative bg-white w-full max-w-md h-full shadow-2xl flex flex-col animate-slide-in">
-                <div className="p-6 border-b border-gray-100 flex items-center justify-between">
-                    <h2 className="font-serif text-2xl">Your Cart</h2>
-                    <button onClick={onClose}><X size={20}/></button>
-                </div>
-                <div className="flex-1 overflow-y-auto p-6">
-                      {cart.length === 0 ? (
-                        <div className="h-full flex flex-col items-center justify-center text-center text-gray-400">
-                            <ShoppingBag size={48} strokeWidth={1} className="mb-4 text-gray-200" />
-                            <p className="text-lg font-light">Your cart is empty</p>
-                            <button onClick={onClose} className="mt-4 text-[#E8A0BF] hover:text-black transition-colors font-medium text-sm">Continue Shopping</button>
-                        </div>
-                      ) : (
-                        <div className="space-y-6">
-                            {cart.map(item => (
-                                <div key={item.id} className="flex gap-4">
-                                    <div className="w-20 h-20 bg-gray-50 rounded-lg overflow-hidden shrink-0">
-                                        <img loading="lazy" src={item.image} alt={item.name} className="w-full h-full object-cover" />
-                                    </div>
-                                    <div className="flex-1">
-                                        <div className="flex justify-between items-start mb-1">
-                                            <h3 className="font-serif text-lg leading-tight">{item.name}</h3>
-                                            <button onClick={() => removeFromCart(item.id)} className="text-gray-300 hover:text-red-400 transition-colors p-1"><Trash2 size={16} /></button>
-                                        </div>
-                                        <p className="text-[#E8A0BF] text-sm mb-3">₹{item.price.toLocaleString()}</p>
-                                        <div className="flex items-center gap-3">
-                                            <div className="flex items-center border border-gray-200 rounded">
-                                                <button onClick={() => updateQuantity(item.id, -1)} className="px-2 py-1 hover:bg-gray-50 text-gray-600"><Minus size={12} /></button>
-                                                <span className="w-8 text-center text-sm font-medium">{item.quantity}</span>
-                                                <button onClick={() => updateQuantity(item.id, 1)} className="px-2 py-1 hover:bg-gray-50 text-gray-600"><Plus size={12} /></button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                      )}
-                </div>
-                {cart.length > 0 && (
-                    <div className="p-6 bg-gray-50 border-t border-gray-100">
-                        <div className="flex justify-between items-center mb-4">
-                            <span className="text-gray-600">Subtotal</span>
-                            <span className="font-serif text-2xl">₹{total.toLocaleString()}</span>
-                        </div>
-                        <div className="space-y-3 mb-4">
-                            <input name="name" placeholder="Full Name" value={formData.name} onChange={handleInputChange} className="w-full p-2 border border-gray-200 rounded focus:border-[#E8A0BF] outline-none"/>
-                            <input name="phone" placeholder="Phone" value={formData.phone} onChange={handleInputChange} className="w-full p-2 border border-gray-200 rounded focus:border-[#E8A0BF] outline-none"/>
-                            <input name="email" type="email" placeholder="Email Address" value={formData.email} onChange={handleInputChange} className="w-full p-2 border border-gray-200 rounded focus:border-[#E8A0BF] outline-none"/>
-                            <textarea name="address" placeholder="Address" value={formData.address} onChange={handleInputChange} className="w-full p-2 border border-gray-200 rounded focus:border-[#E8A0BF] outline-none resize-none"/>
-                        </div>
-                        <Button className="w-full" onClick={handlePay} disabled={!isFormValid || submitting}>
-                          {submitting ? "Processing..." : `Pay ₹${total.toLocaleString()} via Razorpay`}
-                        </Button>
-                      </div>
-                )}
+      {/* Drawer Panel */}
+      <div className="relative bg-white w-full max-w-md h-full shadow-2xl flex flex-col animate-slide-in">
+        {/* Top Header */}
+        <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white shrink-0">
+          <div className="flex items-center gap-3">
+            {step === 'checkout' && cart.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setStep('bag')}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-black hover:text-white flex items-center justify-center transition-colors"
+                aria-label="Back to cart items"
+              >
+                <ArrowLeft size={15} />
+              </button>
+            )}
+            <div>
+              <h2 className="font-serif text-2xl text-gray-900 leading-none">
+                {step === 'bag' ? 'Your Cart' : 'Shipping Details'}
+              </h2>
+              <p className="text-[11px] text-gray-400 mt-1">
+                {itemCount === 0
+                  ? 'No items selected'
+                  : `${itemCount} ${itemCount === 1 ? 'item' : 'items'} • Step ${step === 'bag' ? '1 of 2' : '2 of 2'}`}
+              </p>
             </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-9 h-9 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500 hover:text-black transition-colors"
+            aria-label="Close cart"
+          >
+            <X size={20} />
+          </button>
         </div>
-      )
+
+        {/* Free Shipping / Dispatch Strip */}
+        {cart.length > 0 && (
+          <div className="bg-[#0a0a0a] text-white px-6 py-2.5 text-[11px] tracking-wide flex items-center justify-between shrink-0">
+            <span className="flex items-center gap-2 text-white/90">
+              <Truck size={14} className="text-[#E8A0BF]" />
+              Complimentary Pan-India Insured Dispatch
+            </span>
+            <span className="text-[#E8A0BF] font-semibold uppercase text-[10px]">Unlocked</span>
+          </div>
+        )}
+
+        {/* Body Content */}
+        <div className="flex-1 overflow-y-auto p-6 bg-[#fbfbfb]">
+          {cart.length === 0 ? (
+            <div className="h-full flex flex-col items-center justify-center text-center px-4">
+              <div className="w-16 h-16 rounded-2xl bg-white border border-gray-100 shadow-2xs flex items-center justify-center mb-4 text-gray-300">
+                <ShoppingBag size={30} strokeWidth={1.5} />
+              </div>
+              <h3 className="font-serif text-xl text-gray-900 mb-1">Your cart is empty</h3>
+              <p className="text-xs text-gray-500 font-light max-w-xs mb-6 leading-relaxed">
+                Explore clinical-grade infusions, brightening creams, and daily formulations.
+              </p>
+              <Button onClick={onClose} className="px-8 py-3 text-xs uppercase tracking-widest">
+                Continue Shopping
+              </Button>
+            </div>
+          ) : step === 'bag' ? (
+            /* STEP 1: CART ITEMS LIST */
+            <div className="space-y-4">
+              {cart.map((item) => (
+                <div
+                  key={item.id}
+                  className="bg-white p-4 rounded-2xl border border-gray-100 shadow-2xs flex gap-4 transition-all"
+                >
+                  <div className="w-20 h-20 bg-[#f8f8f8] rounded-xl overflow-hidden shrink-0 border border-gray-100">
+                    <img
+                      loading="lazy"
+                      src={item.image}
+                      alt={item.name}
+                      className="w-full h-full object-cover mix-blend-multiply"
+                    />
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex justify-between items-start gap-2">
+                      <div className="min-w-0">
+                        {item.brand && (
+                          <div className="text-[9px] font-bold uppercase tracking-widest text-[#E8A0BF] mb-0.5 truncate">
+                            {item.brand}
+                          </div>
+                        )}
+                        <h3 className="font-serif text-base text-gray-900 leading-snug line-clamp-2">
+                          {item.name}
+                        </h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeFromCart(item.id)}
+                        className="text-gray-300 hover:text-red-500 transition-colors p-1 shrink-0"
+                        title="Remove item"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+
+                    {item.volume && (
+                      <div className="text-[11px] text-gray-400 mt-0.5">{item.volume}</div>
+                    )}
+
+                    <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-gray-50">
+                      <div className="inline-flex items-center border border-gray-200 rounded-lg bg-[#fbfbfb]">
+                        <button
+                          type="button"
+                          onClick={() => updateQuantity(item.id, -1)}
+                          className="px-2.5 py-1 hover:bg-gray-100 text-gray-600 rounded-l-lg transition-colors"
+                          aria-label="Decrease quantity"
+                        >
+                          <Minus size={12} />
+                        </button>
+                        <span className="w-8 text-center text-xs font-semibold text-gray-900">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => updateQuantity(item.id, 1)}
+                          className="px-2.5 py-1 hover:bg-gray-100 text-gray-600 rounded-r-lg transition-colors"
+                          aria-label="Increase quantity"
+                        >
+                          <Plus size={12} />
+                        </button>
+                      </div>
+
+                      <div className="text-right">
+                        <div className="font-serif text-base font-medium text-gray-900">
+                          ₹{(item.price * item.quantity).toLocaleString()}
+                        </div>
+                        {item.quantity > 1 && (
+                          <div className="text-[10px] text-gray-400">
+                            ₹{item.price.toLocaleString()} each
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            /* STEP 2: SHIPPING & CONTACT DETAILS FORM */
+            <form id="cosmatrix-checkout-form" onSubmit={handlePay} className="space-y-4">
+              <div className="bg-white p-5 rounded-2xl border border-gray-100 space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1.5">
+                    Full Name *
+                  </label>
+                  <input
+                    required
+                    name="name"
+                    placeholder="Recipient or Doctor's Name"
+                    value={formData.name}
+                    onChange={handleInputChange}
+                    className="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-xl focus:border-[#E8A0BF] outline-none bg-[#fbfbfb] focus:bg-white transition-colors"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1.5">
+                    Phone / WhatsApp Number *
+                  </label>
+                  <input
+                    required
+                    type="tel"
+                    name="phone"
+                    placeholder="10-digit mobile number"
+                    value={formData.phone}
+                    onChange={handleInputChange}
+                    className="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-xl focus:border-[#E8A0BF] outline-none bg-[#fbfbfb] focus:bg-white transition-colors"
+                  />
+                  {formData.phone && !isPhoneValid && (
+                    <p className="text-[11px] text-red-500 mt-1">
+                      Please enter at least 10 digits.
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1.5">
+                    Email Address (for Receipt) *
+                  </label>
+                  <input
+                    required
+                    type="email"
+                    name="email"
+                    placeholder="you@example.com"
+                    value={formData.email}
+                    onChange={handleInputChange}
+                    className="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-xl focus:border-[#E8A0BF] outline-none bg-[#fbfbfb] focus:bg-white transition-colors"
+                  />
+                  {formData.email && !isEmailValid && (
+                    <p className="text-[11px] text-red-500 mt-1">
+                      Please enter a valid email address.
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1.5">
+                    Complete Delivery Address & PIN Code *
+                  </label>
+                  <textarea
+                    required
+                    rows={3}
+                    name="address"
+                    placeholder="House/Clinic No., Street, Landmark, City, State & PIN Code"
+                    value={formData.address}
+                    onChange={handleInputChange}
+                    className="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-xl focus:border-[#E8A0BF] outline-none bg-[#fbfbfb] focus:bg-white transition-colors resize-none"
+                  />
+                </div>
+              </div>
+
+              {/* Compact Order Summary Recap */}
+              <div className="bg-white p-4 rounded-2xl border border-gray-100 flex items-center justify-between text-xs">
+                <span className="text-gray-500">
+                  {itemCount} {itemCount === 1 ? 'item' : 'items'} in order
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setStep('bag')}
+                  className="text-black font-medium underline hover:text-[#E8A0BF] transition-colors"
+                >
+                  Edit Cart
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+
+        {/* Sticky Bottom Footer */}
+        {cart.length > 0 && (
+          <div className="p-6 bg-white border-t border-gray-100 shrink-0 space-y-4">
+            <div className="space-y-1.5 text-sm">
+              <div className="flex justify-between text-gray-500 text-xs">
+                <span>Shipping</span>
+                <span className="text-green-600 font-medium">FREE</span>
+              </div>
+              <div className="flex justify-between items-baseline pt-1">
+                <span className="text-gray-700 font-medium">Total Payable</span>
+                <span className="font-serif text-2xl text-gray-900">
+                  ₹{total.toLocaleString()}
+                </span>
+              </div>
+            </div>
+
+            {step === 'bag' ? (
+              <Button
+                type="button"
+                className="w-full py-4 text-xs uppercase tracking-widest font-bold"
+                onClick={() => setStep('checkout')}
+              >
+                Proceed to Checkout <ArrowRight size={16} className="ml-2" />
+              </Button>
+            ) : (
+              <Button
+                type="submit"
+                form="cosmatrix-checkout-form"
+                className="w-full py-4 text-xs uppercase tracking-widest font-bold !bg-[#E8A0BF] !text-black hover:!bg-black hover:!text-white"
+                disabled={!isFormValid || submitting}
+              >
+                {submitting
+                  ? 'Initializing Razorpay...'
+                  : `Pay ₹${total.toLocaleString()} via Razorpay`}
+              </Button>
+            )}
+
+            <div className="flex items-center justify-center gap-1.5 text-[11px] text-gray-400">
+              <ShieldCheck size={13} className="text-green-600" />
+              <span>256-bit SSL Encrypted Checkout by Razorpay</span>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 };
 
 /* ------------------------------------------------------------------
@@ -2834,82 +3088,541 @@ const Footer = ({ setCurrentPage, showToast }) => {
 /* ------------------------------------------------------------------
    HOME VIEW
 ------------------------------------------------------------------ */
-const HomeView = ({ navigateTo, addToCart, setShopFilter }) => {
+/* ------------------------------------------------------------------
+   HOME VIEW (IMPROVED)
+------------------------------------------------------------------ */
+const HomeView = ({ navigateTo, addToCart, setShopFilter, setBrandFilter }) => {
   const [currentSlide, setCurrentSlide] = useState(0);
+  const [featuredTab, setFeaturedTab] = useState('All');
+  const [openFaq, setOpenFaq] = useState(0);
 
   const slides = [
-    { id: 1, mobile: '/image/sl-1.jpg', desktop: '/image/pc-1.jpg', btnText: 'Start Shopping', filter: 'All' },
-    { id: 2, mobile: '/image/sl-2.jpg', desktop: '/image/pc-2.jpg', btnText: 'Whitening Injections', filter: 'Injection' },
-    { id: 3, mobile: '/image/sl-3.jpg', desktop: '/image/pc-3.jpg', btnText: 'Creams & Topicals', filter: 'Cream' },
-    { id: 4, mobile: '/image/sl-4.jpg', desktop: '/image/pc-4.jpg', btnText: 'Weight Management', filter: 'Weight' }
+    {
+      id: 1,
+      mobile: '/image/sl-1.jpg',
+      desktop: '/image/pc-1.jpg',
+      eyebrow: 'Authorized Clinical & Aesthetic Sourcing',
+      title: 'Science-Backed Formulations for Radiant Skin',
+      subtitle: 'Curated glutathione infusions, cellular boosters, and barrier-fortifying topicals sourced directly from global laboratories.',
+      btnText: 'Start Shopping',
+      filter: 'All'
+    },
+    {
+      id: 2,
+      mobile: '/image/sl-2.jpg',
+      desktop: '/image/pc-2.jpg',
+      eyebrow: 'Swiss, Italian & Japanese Formulations',
+      title: 'High-Potency Whitening & Cellular Infusions',
+      subtitle: 'Explore Glutax, Miracle White, NC24, and Aqua Skin clinical-grade complexes.',
+      btnText: 'Shop Injections',
+      filter: 'Injection'
+    },
+    {
+      id: 3,
+      mobile: '/image/sl-3.jpg',
+      desktop: '/image/pc-3.jpg',
+      eyebrow: 'Daily Epidermal Care',
+      title: 'Topical Brightening Creams & Soaps',
+      subtitle: 'Targeted overnight repair and antioxidant cleansing with Vita Glow and Glowtiqa Paris.',
+      btnText: 'Explore Topicals',
+      filter: 'Cream'
+    },
+    {
+      id: 4,
+      mobile: '/image/sl-4.jpg',
+      desktop: '/image/pc-4.jpg',
+      eyebrow: 'Metabolic & Wellness Support',
+      title: 'Targeted Weight & Fat Metabolism',
+      subtitle: 'Pharmaceutical-grade L-Carnitine & CLA formulations for energy and body contouring.',
+      btnText: 'Weight Management',
+      filter: 'Weight'
+    }
+  ];
+
+  const featuredCategories = [
+    { name: 'Injection', label: 'IV & IM Infusions', count: 'Glutathione & Cellular', tag: 'Clinical' },
+    { name: 'Booster Injection', label: 'Skin Boosters', count: 'Rapid Brightening', tag: 'Popular' },
+    { name: 'Cream', label: 'Topical Creams', count: 'Night & Barrier Care', tag: 'Daily Care' },
+    { name: 'Soap', label: 'Brightening Soaps', count: 'Glutathione Cleansers', tag: 'Essentials' },
+    { name: 'Treatment', label: 'Targeted Treatments', count: 'Lip & Spot Care', tag: 'Specialty' },
+    { name: 'Weight', label: 'Weight Management', count: 'L-Carnitine & CLA', tag: 'Metabolic' }
+  ];
+
+  const spotlightBrands = [
+    'Glutax',
+    'Miracle White',
+    'Aqua Skin',
+    'NC24',
+    'Cindyrella',
+    'Biocell',
+    'Bio Rae',
+    'Vita Glow',
+    'Glowtiqa Paris',
+    'Relumins'
   ];
 
   useEffect(() => {
     const timer = setInterval(() => {
       setCurrentSlide((prev) => (prev + 1) % slides.length);
-    }, 60000);
+    }, 6000);
     return () => clearInterval(timer);
   }, [slides.length]);
 
+  const nextSlide = () => setCurrentSlide((prev) => (prev + 1) % slides.length);
+  const prevSlide = () => setCurrentSlide((prev) => (prev - 1 + slides.length) % slides.length);
+
+  const featuredProducts = PRODUCTS.filter((p) => {
+    if (featuredTab === 'All') return true;
+    return (p.category || '').trim().toLowerCase() === featuredTab.toLowerCase();
+  }).slice(0, 6);
+
+  const handleBrandClick = (brand) => {
+    if (setBrandFilter) setBrandFilter(brand);
+    setShopFilter('All');
+    navigateTo('shop');
+  };
+
   return (
-  <div className="animate-fade-in bg-[#fbfbfb]">
-    <div className="bg-black text-white/80 py-3 border-b border-white/10 overflow-hidden relative z-20">
-        <div className="flex animate-marquee" style={{ width: '200%' }}>
-            <div className="flex items-center gap-8 md:gap-12 px-4 text-[10px] md:text-xs tracking-widest uppercase font-medium whitespace-nowrap">
-                <span className="flex items-center gap-2"><ShieldCheck size={14} className="text-[#E8A0BF]"/> 100% Authentic Topicals</span>
-                <span className="flex items-center gap-2"><Truck size={14} className="text-[#E8A0BF]"/> Pan India Shipping</span>
-                <span className="flex items-center gap-2"><Award size={14} className="text-[#E8A0BF]"/> Premium Skincare</span>
+    <div className="animate-fade-in bg-[#fbfbfb]">
+      {/* 1. SEAMLESS TRUST MARQUEE */}
+      <div className="bg-black text-white/90 py-2.5 border-b border-white/10 overflow-hidden relative z-20">
+        <div className="flex animate-marquee whitespace-nowrap" style={{ width: 'max-content' }}>
+          {[0, 1].map((loopIdx) => (
+            <div key={loopIdx} className="flex items-center gap-10 px-5 text-[10px] md:text-xs tracking-widest uppercase font-medium">
+              <span className="flex items-center gap-2"><ShieldCheck size={14} className="text-[#E8A0BF]" /> 100% Authentic Batch-Verified Formulations</span>
+              <span className="flex items-center gap-2"><Truck size={14} className="text-[#E8A0BF]" /> Express Pan-India Dispatch</span>
+              <span className="flex items-center gap-2"><Award size={14} className="text-[#E8A0BF]" /> Swiss, Italian, Korean & Japanese Imports</span>
+              <span className="flex items-center gap-2"><Sparkles size={14} className="text-[#E8A0BF]" /> Clinic & Wholesale Partner Pricing Available</span>
             </div>
-        </div>
-    </div>
-
-    <div className="relative w-full min-h-[85vh] bg-black flex flex-col justify-end items-center text-center overflow-hidden">
-        {slides.map((slide, index) => (
-          <div key={slide.id} className={`absolute inset-0 transition-opacity duration-1000 ${index === currentSlide ? 'opacity-100 z-[1]' : 'opacity-0 z-0'}`}>
-            <div className="absolute inset-0 bg-cover bg-center md:hidden" style={{ backgroundImage: `url("${slide.mobile}")` }} />
-            <div className="absolute inset-0 bg-cover bg-center hidden md:block" style={{ backgroundImage: `url("${slide.desktop}")` }} />
-            <div className="absolute inset-0 bg-black/10" />
-          </div>
-        ))}
-        <div className="relative z-20 pb-20 md:pb-24 w-full flex justify-center">
-            <Button
-                onClick={() => {
-                    setShopFilter(slides[currentSlide].filter);
-                    navigateTo('shop');
-                }}
-                variant="secondary"
-                className="px-10 py-4 text-sm font-bold tracking-widest uppercase bg-[#E8A0BF] text-black border-2 border-transparent hover:bg-white hover:scale-105 transition-all duration-300"
-            >
-                {slides[currentSlide].btnText}
-            </Button>
-        </div>
-    </div>
-
-    <section className="py-12 md:py-16 bg-white">
-      <div className="max-w-7xl mx-auto px-6">
-        <div className="flex justify-between items-end mb-8 md:mb-10">
-            <div>
-                <h2 className="font-serif text-2xl md:text-3xl text-gray-900">Featured Formulations</h2>
-                <div className="h-0.5 w-12 bg-[#E8A0BF] mt-3"></div>
-            </div>
-            <button onClick={() => navigateTo('shop')} className="hidden md:flex items-center gap-2 text-sm font-medium hover:text-[#E8A0BF] transition-colors">View All <ArrowRight size={16}/></button>
-        </div>
-
-        <div className="flex md:grid md:grid-cols-3 gap-6 overflow-x-auto md:overflow-visible pb-6 md:pb-0 snap-x snap-mandatory scrollbar-hide -mx-6 px-6 md:mx-0 md:px-0">
-            {PRODUCTS.slice(0, 3).map(product => (
-                 <div key={product.id} className="group cursor-pointer min-w-[260px] md:min-w-0 snap-start" onClick={() => navigateTo('product', product)}>
-                    <div className="relative aspect-square bg-gray-50 rounded-xl overflow-hidden mb-4">
-                        <img loading="lazy" src={product.image} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
-                    </div>
-                    <div className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mb-1">{product.brand}</div>
-                    <h3 className="font-serif text-lg leading-tight mb-2 group-hover:text-[#E8A0BF] transition-colors truncate">{product.name}</h3>
-                    <p className="text-gray-900 font-medium">₹{product.price.toLocaleString()}</p>
-                 </div>
-            ))}
+          ))}
         </div>
       </div>
-    </section>
-  </div>
+
+      {/* 2. INTERACTIVE HERO SLIDER */}
+      <section className="relative w-full min-h-[78vh] md:min-h-[85vh] bg-black flex flex-col justify-end overflow-hidden group">
+        {slides.map((slide, index) => (
+          <div
+            key={slide.id}
+            className={`absolute inset-0 transition-opacity duration-1000 ${
+              index === currentSlide ? 'opacity-100 z-[1]' : 'opacity-0 z-0 pointer-events-none'
+            }`}
+          >
+            <div className="absolute inset-0 bg-cover bg-center md:hidden" style={{ backgroundImage: `url("${slide.mobile}")` }} />
+            <div className="absolute inset-0 bg-cover bg-center hidden md:block" style={{ backgroundImage: `url("${slide.desktop}")` }} />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/10" />
+          </div>
+        ))}
+
+        {/* Hero Copy & Dual CTA */}
+        <div className="relative z-20 max-w-7xl mx-auto w-full px-6 pb-16 md:pb-24 text-center md:text-left">
+          <div className="max-w-2xl">
+            <span className="inline-block text-[#E8A0BF] text-[11px] md:text-xs font-bold uppercase tracking-[0.25em] mb-3">
+              {slides[currentSlide].eyebrow}
+            </span>
+            <h1 className="font-serif text-3xl sm:text-5xl md:text-6xl text-white leading-[1.1] mb-4">
+              {slides[currentSlide].title}
+            </h1>
+            <p className="text-white/80 text-sm md:text-base font-light leading-relaxed mb-8 max-w-xl mx-auto md:mx-0">
+              {slides[currentSlide].subtitle}
+            </p>
+            <div className="flex flex-col sm:flex-row items-center justify-center md:justify-start gap-4">
+              <Button
+                onClick={() => {
+                  if (setBrandFilter) setBrandFilter('All Brands');
+                  setShopFilter(slides[currentSlide].filter);
+                  navigateTo('shop');
+                }}
+                className="w-full sm:w-auto px-8 py-4 text-xs md:text-sm font-bold tracking-widest uppercase !bg-[#E8A0BF] !text-black hover:!bg-white transition-all duration-300"
+              >
+                {slides[currentSlide].btnText} <ArrowRight size={16} className="ml-2" />
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  if (setBrandFilter) setBrandFilter('All Brands');
+                  setShopFilter('All');
+                  navigateTo('shop');
+                }}
+                className="w-full sm:w-auto px-8 py-4 text-xs md:text-sm tracking-widest uppercase"
+              >
+                Browse Full Catalog ({PRODUCTS.length})
+              </Button>
+            </div>
+          </div>
+
+          {/* Slide Controls & Dots */}
+          <div className="flex items-center justify-between mt-10 pt-6 border-t border-white/15">
+            <div className="flex items-center gap-2">
+              {slides.map((s, idx) => (
+                <button
+                  key={s.id}
+                  onClick={() => setCurrentSlide(idx)}
+                  aria-label={`Go to slide ${idx + 1}`}
+                  className={`h-1.5 rounded-full transition-all duration-300 ${
+                    idx === currentSlide ? 'w-10 bg-[#E8A0BF]' : 'w-2.5 bg-white/40 hover:bg-white/70'
+                  }`}
+                />
+              ))}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={prevSlide}
+                aria-label="Previous slide"
+                className="w-10 h-10 rounded-full border border-white/25 text-white flex items-center justify-center hover:bg-white hover:text-black transition-colors"
+              >
+                <ArrowLeft size={16} />
+              </button>
+              <button
+                onClick={nextSlide}
+                aria-label="Next slide"
+                className="w-10 h-10 rounded-full border border-white/25 text-white flex items-center justify-center hover:bg-white hover:text-black transition-colors"
+              >
+                <ArrowRight size={16} />
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. VALUE PROPOSITION PILLARS */}
+      <section className="bg-white border-b border-gray-100">
+        <div className="max-w-7xl mx-auto px-6 py-10 grid grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8">
+          <div className="flex items-start gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-[#E8A0BF]/15 text-black flex items-center justify-center shrink-0">
+              <ShieldCheck size={20} />
+            </div>
+            <div>
+              <h3 className="font-serif text-base text-gray-900">Direct Sourcing</h3>
+              <p className="text-xs text-gray-500 mt-1 leading-relaxed">100% genuine batch-verified inventory from authorized manufacturers.</p>
+            </div>
+          </div>
+          <div className="flex items-start gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-[#E8A0BF]/15 text-black flex items-center justify-center shrink-0">
+              <Thermometer size={20} />
+            </div>
+            <div>
+              <h3 className="font-serif text-base text-gray-900">Climate-Safe Storage</h3>
+              <p className="text-xs text-gray-500 mt-1 leading-relaxed">Temperature-controlled handling to preserve active potency.</p>
+            </div>
+          </div>
+          <div className="flex items-start gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-[#E8A0BF]/15 text-black flex items-center justify-center shrink-0">
+              <Truck size={20} />
+            </div>
+            <div>
+              <h3 className="font-serif text-base text-gray-900">Fast India Delivery</h3>
+              <p className="text-xs text-gray-500 mt-1 leading-relaxed">24-hour dispatch with 2–3 day delivery across major metro cities.</p>
+            </div>
+          </div>
+          <div className="flex items-start gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-[#E8A0BF]/15 text-black flex items-center justify-center shrink-0">
+              <Building2 size={20} />
+            </div>
+            <div>
+              <h3 className="font-serif text-base text-gray-900">Clinic & Retail Ready</h3>
+              <p className="text-xs text-gray-500 mt-1 leading-relaxed">Serving aesthetic clinics, dermatologists, and individual buyers.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. SHOP BY CATEGORY */}
+      <section className="py-14 md:py-20 max-w-7xl mx-auto px-6">
+        <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
+          <div>
+            <span className="text-[#E8A0BF] text-xs font-bold uppercase tracking-widest">Curated Departments</span>
+            <h2 className="font-serif text-3xl md:text-4xl text-gray-900 mt-1">Shop by Category</h2>
+          </div>
+          <button
+            onClick={() => {
+              if (setBrandFilter) setBrandFilter('All Brands');
+              setShopFilter('All');
+              navigateTo('shop');
+            }}
+            className="inline-flex items-center gap-2 text-sm font-medium text-gray-900 hover:text-[#E8A0BF] transition-colors"
+          >
+            Explore All Categories <ArrowRight size={16} />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+          {featuredCategories.map((cat) => (
+            <button
+              key={cat.name}
+              onClick={() => {
+                if (setBrandFilter) setBrandFilter('All Brands');
+                setShopFilter(cat.name);
+                navigateTo('shop');
+              }}
+              className="group text-left bg-white p-5 rounded-2xl border border-gray-100 hover:border-black hover:shadow-xl transition-all duration-300 flex flex-col justify-between min-h-[155px]"
+            >
+              <div className="flex items-center justify-between w-full">
+                <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 group-hover:bg-[#E8A0BF] group-hover:text-black transition-colors">
+                  {cat.tag}
+                </span>
+                <ArrowUpRight size={16} className="text-gray-300 group-hover:text-black group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+              </div>
+              <div className="mt-6">
+                <h3 className="font-serif text-lg text-gray-900 group-hover:text-black">{cat.label}</h3>
+                <p className="text-xs text-gray-400 mt-1">{cat.count}</p>
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* 5. FEATURED FORMULATIONS WITH FILTER TABS */}
+      <section className="py-14 md:py-20 bg-white border-y border-gray-100">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-6">
+            <div>
+              <span className="text-[#E8A0BF] text-xs font-bold uppercase tracking-widest">Most Requested</span>
+              <h2 className="font-serif text-3xl md:text-4xl text-gray-900 mt-1">Featured Formulations</h2>
+              <div className="h-0.5 w-14 bg-[#E8A0BF] mt-4"></div>
+            </div>
+
+            {/* Category Filter Pills */}
+            <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-1">
+              {['All', 'Injection', 'Cream', 'Soap', 'Weight'].map((tab) => (
+                <button
+                  key={tab}
+                  onClick={() => setFeaturedTab(tab)}
+                  className={`px-4 py-2 rounded-full text-xs font-medium tracking-wide transition-all whitespace-nowrap ${
+                    featuredTab === tab
+                      ? 'bg-black text-white shadow-sm'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  {tab === 'All' ? 'All Featured' : `${tab}s`}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {featuredProducts.length > 0 ? (
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-6 md:gap-8">
+              {featuredProducts.map((product) => (
+                <div
+                  key={product.id}
+                  onClick={() => navigateTo('product', product)}
+                  className="group cursor-pointer bg-[#fbfbfb] rounded-2xl overflow-hidden border border-gray-100 hover:border-gray-200 hover:bg-white hover:shadow-2xl transition-all duration-500 flex flex-col"
+                >
+                  <div className="relative aspect-square bg-white overflow-hidden">
+                    <img
+                      loading="lazy"
+                      src={product.image}
+                      alt={product.name}
+                      className="w-full h-full object-cover mix-blend-multiply group-hover:scale-105 transition-transform duration-700"
+                    />
+                    {product.volume && (
+                      <span className="absolute top-3 left-3 bg-white/90 backdrop-blur-sm text-[10px] font-medium text-gray-700 px-2.5 py-1 rounded-full border border-gray-100">
+                        {product.volume}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-4 md:p-5 flex-1 flex flex-col justify-between">
+                    <div>
+                      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest mb-1.5">
+                        <span className="text-[#E8A0BF] truncate">{product.brand}</span>
+                        <span className="text-gray-400 shrink-0 ml-2">{product.category}</span>
+                      </div>
+                      <h3 className="font-serif text-base md:text-lg text-gray-900 leading-snug mb-1.5 line-clamp-2 group-hover:text-black">
+                        {product.name}
+                      </h3>
+                      <p className="text-xs text-gray-500 line-clamp-1 mb-4">{product.description}</p>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+                      <span className="font-serif text-lg md:text-xl font-medium text-gray-900">
+                        ₹{product.price.toLocaleString()}
+                      </span>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          addToCart(product);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-black text-white text-xs font-medium hover:bg-[#E8A0BF] hover:text-black transition-colors active:scale-95"
+                      >
+                        <Plus size={14} /> <span className="hidden sm:inline">Add</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-12 text-gray-400 text-sm">
+              Paste your products into <code className="text-black">PRODUCTS</code> to display featured items here.
+            </div>
+          )}
+
+          <div className="mt-12 text-center">
+            <Button
+              onClick={() => {
+                if (setBrandFilter) setBrandFilter('All Brands');
+                setShopFilter('All');
+                navigateTo('shop');
+              }}
+              className="px-10 py-4 text-xs uppercase tracking-widest"
+            >
+              View All {PRODUCTS.length} Products <ArrowRight size={16} className="ml-2" />
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. FEATURED BRANDS DIRECTORY */}
+      <section className="py-14 md:py-16 max-w-7xl mx-auto px-6">
+        <div className="text-center max-w-xl mx-auto mb-10">
+          <span className="text-[#E8A0BF] text-xs font-bold uppercase tracking-widest">Authorized Houses</span>
+          <h2 className="font-serif text-3xl text-gray-900 mt-1">Shop by Brand</h2>
+          <p className="text-gray-500 text-sm font-light mt-2">
+            Filter directly by globally recognized clinical and cosmetic formulations.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          {spotlightBrands.map((brand) => (
+            <button
+              key={brand}
+              onClick={() => handleBrandClick(brand)}
+              className="px-5 py-3 rounded-xl bg-white border border-gray-200/80 text-sm font-serif text-gray-800 hover:border-black hover:bg-black hover:text-white transition-all duration-300 shadow-xs"
+            >
+              {brand}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* 7. WHOLESALE & CLINIC PARTNER BANNER */}
+      <section className="py-10 px-6 max-w-7xl mx-auto">
+        <div className="bg-[#0a0a0a] text-white rounded-3xl p-8 md:p-14 relative overflow-hidden flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
+          <div className="relative z-10 max-w-2xl">
+            <span className="inline-flex items-center gap-2 text-[#E8A0BF] text-xs font-bold uppercase tracking-widest mb-3">
+              <Stethoscope size={14} /> B2B & Aesthetic Clinics
+            </span>
+            <h2 className="font-serif text-3xl md:text-4xl leading-tight mb-4">
+              Partner with Cosmatrix for Clinic & Wholesale Supply
+            </h2>
+            <p className="text-gray-400 text-sm md:text-base font-light leading-relaxed">
+              Access tiered bulk pricing, priority stock allocation, GST invoicing, and dedicated WhatsApp fulfillment support for dermatology clinics, spas, and resellers across India.
+            </p>
+          </div>
+          <div className="relative z-10 flex flex-col sm:flex-row gap-3 w-full lg:w-auto shrink-0">
+            <Button
+              onClick={() => navigateTo('contact')}
+              className="!bg-[#E8A0BF] !text-black hover:!bg-white px-8 py-4 text-xs font-bold uppercase tracking-widest"
+            >
+              Request Wholesale List
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => navigateTo('about')}
+              className="px-8 py-4 text-xs uppercase tracking-widest"
+            >
+              Our Standards
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      {/* 8. PRACTITIONER TESTIMONIALS */}
+      {TESTIMONIALS && TESTIMONIALS.length > 0 && (
+        <section className="py-14 md:py-20 bg-white border-t border-gray-100">
+          <div className="max-w-7xl mx-auto px-6">
+            <SectionHeader
+              title="Trusted by Practitioners & Buyers"
+              subtitle="Feedback from clinics and skincare professionals sourcing through Cosmatrix."
+            />
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {TESTIMONIALS.map((t) => (
+                <div key={t.id} className="bg-[#fbfbfb] p-7 rounded-2xl border border-gray-100 flex flex-col justify-between">
+                  <div>
+                    <div className="flex gap-1 text-[#E8A0BF] mb-4">
+                      {[...Array(5)].map((_, i) => (
+                        <Star key={i} size={14} fill="#E8A0BF" />
+                      ))}
+                    </div>
+                    <p className="text-gray-700 text-sm leading-relaxed italic mb-6">“{t.quote}”</p>
+                  </div>
+                  <div className="pt-4 border-t border-gray-100">
+                    <div className="font-serif text-base text-gray-900">{t.name}</div>
+                    <div className="text-xs text-gray-400">{t.role} • {t.clinic}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 9. JOURNAL & FAQS */}
+      <section className="py-14 md:py-20 max-w-7xl mx-auto px-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+          {/* Journal Highlights */}
+          <div>
+            <div className="flex items-end justify-between mb-6">
+              <div>
+                <span className="text-[#E8A0BF] text-xs font-bold uppercase tracking-widest">Education</span>
+                <h2 className="font-serif text-2xl md:text-3xl text-gray-900 mt-1">From the Journal</h2>
+              </div>
+              <button onClick={() => navigateTo('blog')} className="text-xs font-medium text-gray-600 hover:text-black flex items-center gap-1">
+                Read All <ArrowRight size={14} />
+              </button>
+            </div>
+            <div className="space-y-4">
+              {BLOG_POSTS.slice(0, 2).map((post) => (
+                <div
+                  key={post.id}
+                  onClick={() => navigateTo('blog-post', post)}
+                  className="group cursor-pointer bg-white p-6 rounded-2xl border border-gray-100 hover:shadow-lg transition-all"
+                >
+                  <div className="flex items-center gap-3 text-[11px] text-gray-400 mb-2">
+                    <span className="text-[#E8A0BF] font-semibold uppercase tracking-wider">{post.category}</span>
+                    <span>•</span>
+                    <span>{post.date}</span>
+                  </div>
+                  <h3 className="font-serif text-xl text-gray-900 group-hover:text-[#E8A0BF] transition-colors mb-2">
+                    {post.title}
+                  </h3>
+                  <p className="text-gray-500 text-sm line-clamp-2">{post.excerpt}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Quick FAQs */}
+          <div>
+            <div className="mb-6">
+              <span className="text-[#E8A0BF] text-xs font-bold uppercase tracking-widest">Support</span>
+              <h2 className="font-serif text-2xl md:text-3xl text-gray-900 mt-1">Common Questions</h2>
+            </div>
+            <div className="space-y-3">
+              {FAQS.map((faq, idx) => {
+                const isOpen = openFaq === idx;
+                return (
+                  <div key={idx} className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
+                    <button
+                      onClick={() => setOpenFaq(isOpen ? -1 : idx)}
+                      className="w-full px-6 py-4 text-left flex items-center justify-between gap-4 font-serif text-base text-gray-900"
+                    >
+                      <span>{faq.q}</span>
+                      <ChevronDown size={18} className={`text-gray-400 shrink-0 transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                    {isOpen && (
+                      <div className="px-6 pb-5 text-sm text-gray-600 font-light leading-relaxed border-t border-gray-50 pt-3">
+                        {faq.a}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 };
 
@@ -3093,45 +3806,237 @@ const ShopView = ({ navigateTo, addToCart, filter, setFilter, brandFilter, setBr
   );
 };
 
+
 /* ------------------------------------------------------------------
-   BLOG VIEWS
+   BLOG VIEWS (IMPROVED)
 ------------------------------------------------------------------ */
+const estimateReadTime = (html = '') => {
+  const plainText = html.replace(/<[^>]*>/g, ' ').trim();
+  const words = plainText ? plainText.split(/\s+/).length : 0;
+  return Math.max(2, Math.ceil(words / 180));
+};
+
 const BlogPostView = ({ post, navigateTo }) => {
+  if (!post) return null;
+
+  const readTime = estimateReadTime(post.content || post.excerpt || '');
+
   return (
-    <div className="animate-fade-in bg-white min-h-screen pb-24">
-      <div className="px-6 py-4 border-b border-gray-100 sticky top-20 bg-white z-40 flex gap-2 text-xs text-gray-500 items-center">
-          <button onClick={() => navigateTo('blog')} className="hover:text-black flex items-center gap-1"><ArrowLeft size={12}/> Journal</button>
-          <span className="text-gray-300">/</span>
-          <span className="text-[#E8A0BF] truncate">{post.title}</span>
+    <div className="animate-fade-in bg-[#fbfbfb] min-h-screen pb-24">
+      {/* Top Breadcrumb Bar */}
+      <div className="px-6 py-4 bg-white border-b border-gray-100 sticky top-20 z-40">
+        <div className="max-w-4xl mx-auto flex items-center justify-between gap-4 text-xs text-gray-500">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              onClick={() => navigateTo('blog')}
+              className="hover:text-black flex items-center gap-1.5 font-medium text-gray-700 shrink-0"
+            >
+              <ArrowLeft size={14} /> Journal
+            </button>
+            <span className="text-gray-300">/</span>
+            {post.category && (
+              <>
+                <span className="text-[#E8A0BF] font-semibold uppercase tracking-wider shrink-0">
+                  {post.category}
+                </span>
+                <span className="text-gray-300">/</span>
+              </>
+            )}
+            <span className="text-gray-400 truncate">{post.title}</span>
+          </div>
+        </div>
       </div>
-      <div className="max-w-3xl mx-auto px-6 py-8">
-        <h1 className="font-serif text-3xl md:text-5xl leading-tight text-gray-900 mb-4">{post.title}</h1>
-        <div className="prose prose-lg prose-gray mx-auto" dangerouslySetInnerHTML={{ __html: post.content }} />
-      </div>
+
+      {/* Article Container */}
+      <article className="max-w-4xl mx-auto px-6 pt-10">
+        <div className="bg-white rounded-3xl border border-gray-100 p-7 sm:p-10 md:p-14 shadow-xs">
+          {/* Meta Header */}
+          <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400 mb-4">
+            {post.category && (
+              <span className="px-3 py-1 rounded-full bg-[#E8A0BF]/15 text-black font-semibold uppercase tracking-wider text-[10px]">
+                {post.category}
+              </span>
+            )}
+            {post.date && <span>{post.date}</span>}
+            {post.author && (
+              <>
+                <span>•</span>
+                <span>By {post.author}</span>
+              </>
+            )}
+            <span>•</span>
+            <span>{readTime} min read</span>
+          </div>
+
+          <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl leading-tight text-gray-900 mb-5">
+            {post.title}
+          </h1>
+
+          {post.excerpt && (
+            <p className="text-gray-600 text-base md:text-lg font-light leading-relaxed mb-8 pb-8 border-b border-gray-100">
+              {post.excerpt}
+            </p>
+          )}
+
+          {post.image && (
+            <div className="w-full aspect-[16/9] bg-gray-100 rounded-2xl overflow-hidden mb-10">
+              <img
+                loading="lazy"
+                src={post.image}
+                alt={post.title}
+                className="w-full h-full object-cover"
+              />
+            </div>
+          )}
+
+          {/* Post Body */}
+          <div
+            className="prose prose-lg prose-gray max-w-none text-gray-700 leading-relaxed"
+            dangerouslySetInnerHTML={{ __html: post.content }}
+          />
+
+          {/* Bottom Article Navigation */}
+          <div className="mt-12 pt-8 border-t border-gray-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <button
+              onClick={() => navigateTo('blog')}
+              className="inline-flex items-center gap-2 text-sm font-medium text-gray-700 hover:text-black transition-colors"
+            >
+              <ArrowLeft size={16} /> Back to All Articles
+            </button>
+            <Button
+              onClick={() => navigateTo('shop')}
+              className="px-6 py-3 text-xs uppercase tracking-widest"
+            >
+              Shop Formulations <ArrowRight size={15} className="ml-2" />
+            </Button>
+          </div>
+        </div>
+      </article>
     </div>
   );
 };
 
 const BlogView = ({ navigateTo }) => {
+  const [selectedCategory, setSelectedCategory] = useState('All');
+
+  const categories = [
+    'All',
+    ...Array.from(new Set(BLOG_POSTS.map((p) => p.category).filter(Boolean)))
+  ];
+
+  const visiblePosts = BLOG_POSTS.filter((post) => {
+    if (selectedCategory === 'All') return true;
+    return (post.category || '').toLowerCase() === selectedCategory.toLowerCase();
+  });
+
   return (
     <div className="animate-fade-in bg-[#fbfbfb] min-h-screen pb-24">
-      <div className="bg-black text-white pt-28 pb-12 px-6 text-center">
-         <h1 className="font-serif text-4xl md:text-6xl mb-4">Skincare Journal</h1>
-      </div>
-      <div className="max-w-7xl mx-auto px-6 py-10">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          {BLOG_POSTS.map(post => (
-             <div key={post.id} onClick={() => navigateTo('blog-post', post)} className="group cursor-pointer flex flex-col h-full bg-white p-6 rounded-xl border border-gray-100">
-                <h3 className="font-serif text-xl mb-3 text-gray-900 group-hover:text-[#E8A0BF]">{post.title}</h3>
-                <p className="text-gray-500 text-sm mb-4">{post.excerpt}</p>
-             </div>
-          ))}
+      {/* 1. EDITORIAL HERO */}
+      <section className="bg-[#0a0a0a] text-white py-20 md:py-28 px-6 text-center">
+        <div className="max-w-4xl mx-auto">
+          <span className="inline-block text-[#E8A0BF] text-xs font-bold uppercase tracking-[0.25em] mb-4">
+            Insights & Formulation Notes
+          </span>
+          <h1 className="font-serif text-4xl md:text-6xl leading-tight mb-4">
+            Skincare & Clinical Journal
+          </h1>
+          <p className="text-gray-400 text-sm md:text-base font-light max-w-2xl mx-auto leading-relaxed">
+            Guides and ingredient breakdowns covering topical brightening actives, skin barrier support, and formulation science.
+          </p>
         </div>
-      </div>
+      </section>
+
+      {/* 2. FILTER BAR & ARTICLES GRID */}
+      <section className="max-w-7xl mx-auto px-6 pt-12">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-10 pb-6 border-b border-gray-200/70">
+          <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-1">
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                onClick={() => setSelectedCategory(cat)}
+                className={`px-4 py-2 rounded-full text-xs font-medium tracking-wide transition-all whitespace-nowrap ${
+                  selectedCategory === cat
+                    ? 'bg-black text-white shadow-xs'
+                    : 'bg-white text-gray-600 border border-gray-200 hover:border-black hover:text-black'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+          <span className="text-xs text-gray-400 shrink-0">
+            Showing <strong className="text-gray-900">{visiblePosts.length}</strong>{' '}
+            {visiblePosts.length === 1 ? 'article' : 'articles'}
+          </span>
+        </div>
+
+        {visiblePosts.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {visiblePosts.map((post) => {
+              const readTime = estimateReadTime(post.content || post.excerpt || '');
+              return (
+                <article
+                  key={post.id}
+                  onClick={() => navigateTo('blog-post', post)}
+                  className="group cursor-pointer bg-white rounded-2xl border border-gray-100 hover:border-gray-200 hover:shadow-2xl transition-all duration-500 overflow-hidden flex flex-col"
+                >
+                  <div className="relative aspect-[16/10] bg-gray-100 overflow-hidden">
+                    {post.image ? (
+                      <img
+                        loading="lazy"
+                        src={post.image}
+                        alt={post.title}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center bg-gray-50 text-gray-300">
+                        <FileText size={32} />
+                      </div>
+                    )}
+                    {post.category && (
+                      <span className="absolute top-3 left-3 bg-white/95 backdrop-blur-xs text-[10px] font-bold uppercase tracking-wider text-gray-900 px-3 py-1 rounded-full shadow-2xs">
+                        {post.category}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-6 flex-1 flex flex-col justify-between">
+                    <div>
+                      <div className="flex items-center gap-2 text-[11px] text-gray-400 mb-3">
+                        {post.date && <span>{post.date}</span>}
+                        {post.date && <span>•</span>}
+                        <span>{readTime} min read</span>
+                      </div>
+                      <h2 className="font-serif text-xl text-gray-900 group-hover:text-[#E8A0BF] transition-colors leading-snug mb-3">
+                        {post.title}
+                      </h2>
+                      <p className="text-gray-500 text-sm font-light leading-relaxed line-clamp-3 mb-6">
+                        {post.excerpt}
+                      </p>
+                    </div>
+
+                    <div className="pt-4 border-t border-gray-100 flex items-center justify-between text-xs font-medium text-gray-900">
+                      <span>{post.author || 'Editorial Team'}</span>
+                      <span className="inline-flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+                        Read Article <ArrowRight size={14} />
+                      </span>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="bg-white rounded-2xl border border-gray-100 p-16 text-center">
+            <h3 className="font-serif text-2xl text-gray-900 mb-2">No articles in this category</h3>
+            <p className="text-sm text-gray-500 mb-6">Try switching back to All to view available posts.</p>
+            <Button onClick={() => setSelectedCategory('All')}>Show All Posts</Button>
+          </div>
+        )}
+      </section>
     </div>
   );
 };
-
 /* ------------------------------------------------------------------
    PRODUCT VIEW
 ------------------------------------------------------------------ */
@@ -3192,31 +4097,451 @@ const TermsOfServiceView = () => <div className="p-12 text-center font-serif tex
 const ShippingPolicyView = () => <div className="p-12 text-center font-serif text-2xl">Shipping Policy</div>;
 const ReturnPolicyView = () => <div className="p-12 text-center font-serif text-2xl">Return Policy</div>;
 
-const AboutView = () => (
-  <div className="animate-fade-in pb-24 bg-[#fbfbfb]">
-     <div className="bg-black text-white py-28 px-6 text-center">
-        <h1 className="font-serif text-5xl mb-4">About Cosmatrix Creams & Soaps</h1>
-        <p className="text-gray-400 max-w-xl mx-auto">Specialized distribution of topical skin lightening creams, organic soaps, and treatments.</p>
-     </div>
-  </div>
-);
+/* ------------------------------------------------------------------
+   ABOUT VIEW (IMPROVED)
+------------------------------------------------------------------ */
+const AboutView = ({ navigateTo }) => {
+  const pillars = [
+    {
+      icon: ShieldCheck,
+      title: "Batch-Verified Authenticity",
+      desc: "Every shipment is sourced directly from authorized laboratories and international distributors with verifiable batch codes and QR authentication."
+    },
+    {
+      icon: Thermometer,
+      title: "Climate-Controlled Handling",
+      desc: "Sensitive cellular complexes, peptides, and lyophilized actives are stored and dispatched under strict temperature-monitored conditions."
+    },
+    {
+      icon: Globe,
+      title: "Global Formulation Houses",
+      desc: "Curated portfolio spanning Swiss biotechnology, Italian clinical infusions, Korean bio-boosters, and Japanese brightening formulations."
+    },
+    {
+      icon: Truck,
+      title: "Pan-India Express Dispatch",
+      desc: "24-hour order processing from our fulfillment hub with rapid 2–3 business day delivery across major Indian metro cities."
+    }
+  ];
 
+  const stats = [
+    { value: "45+", label: "Global Brands" },
+    { value: "100%", label: "Batch Verified" },
+    { value: "24h", label: "Order Dispatch" },
+    { value: "Pan-India", label: "Clinic & Retail Reach" }
+  ];
+
+  return (
+    <div className="animate-fade-in bg-[#fbfbfb] pb-24">
+      {/* 1. EDITORIAL HERO */}
+      <section className="bg-[#0a0a0a] text-white py-20 md:py-28 px-6 relative overflow-hidden">
+        <div className="max-w-4xl mx-auto text-center relative z-10">
+          <span className="inline-block text-[#E8A0BF] text-xs font-bold uppercase tracking-[0.25em] mb-4">
+            Our Story & Standards
+          </span>
+          <h1 className="font-serif text-4xl md:text-6xl leading-tight mb-6">
+            Bridging Global Skincare Science & Clinical Excellence
+          </h1>
+          <p className="text-gray-400 text-base md:text-lg font-light max-w-2xl mx-auto leading-relaxed">
+            Cosmatrix International is a specialized distributor of clinical aesthetic infusions, cellular boosters, and barrier-fortifying topical formulations across India.
+          </p>
+        </div>
+      </section>
+
+      {/* 2. METRICS BAR */}
+      <section className="bg-white border-b border-gray-100">
+        <div className="max-w-7xl mx-auto px-6 py-10 grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
+          {stats.map((stat, idx) => (
+            <div key={idx}>
+              <div className="font-serif text-3xl md:text-4xl text-gray-900 mb-1">{stat.value}</div>
+              <div className="text-xs uppercase tracking-widest text-gray-400 font-medium">{stat.label}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 3. BRAND MISSION & SOURCING PHILOSOPHY */}
+      <section className="py-16 md:py-24 max-w-7xl mx-auto px-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-16 items-center">
+          <div className="space-y-6">
+            <span className="text-[#E8A0BF] text-xs font-bold uppercase tracking-widest">Who We Are</span>
+            <h2 className="font-serif text-3xl md:text-4xl text-gray-900 leading-snug">
+              Uncompromising Quality in Aesthetic & Epidermal Care
+            </h2>
+            <div className="h-0.5 w-16 bg-[#E8A0BF]"></div>
+            <p className="text-gray-600 font-light leading-relaxed text-base">
+              Founded to solve the biggest challenge in India’s aesthetic and skincare market—reliable access to genuine, properly stored international formulations—Cosmatrix International connects dermatologists, aesthetic clinics, and discerning skincare buyers directly with trusted global houses.
+            </p>
+            <p className="text-gray-600 font-light leading-relaxed text-base">
+              From Swiss cellular complexes and Italian glutathione infusions to daily barrier-repair creams and antioxidant soaps, every product in our catalog is vetted for formulation integrity, active stability, and transparent documentation.
+            </p>
+            <div className="pt-2 flex flex-wrap gap-4">
+              {navigateTo && (
+                <>
+                  <Button onClick={() => navigateTo('shop')} className="px-8 py-3.5 text-xs uppercase tracking-widest">
+                    Explore Catalog <ArrowRight size={15} className="ml-2" />
+                  </Button>
+                  <button
+                    onClick={() => navigateTo('contact')}
+                    className="px-6 py-3.5 rounded-lg border border-gray-300 text-xs font-medium uppercase tracking-widest text-gray-800 hover:border-black transition-colors"
+                  >
+                    Partner With Us
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Right Column: Clinical & Retail Focus Cards */}
+          <div className="space-y-5">
+            <div className="bg-white p-8 rounded-2xl border border-gray-100 shadow-xs">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="w-10 h-10 rounded-xl bg-[#E8A0BF]/15 text-black flex items-center justify-center">
+                  <Stethoscope size={20} />
+                </div>
+                <h3 className="font-serif text-xl text-gray-900">For Clinics & Practitioners</h3>
+              </div>
+              <p className="text-sm text-gray-600 font-light leading-relaxed">
+                Dedicated B2B wholesale supply with tiered clinic pricing, GST-compliant invoicing, priority batch allocation, and cold-chain dispatch for dermatology practices and aesthetic centers.
+              </p>
+            </div>
+
+            <div className="bg-white p-8 rounded-2xl border border-gray-100 shadow-xs">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="w-10 h-10 rounded-xl bg-[#E8A0BF]/15 text-black flex items-center justify-center">
+                  <Sparkles size={20} />
+                </div>
+                <h3 className="font-serif text-xl text-gray-900">For Individual Skincare Buyers</h3>
+              </div>
+              <p className="text-sm text-gray-600 font-light leading-relaxed">
+                Direct access to authentic topical brightening creams, glutathione soaps, lip treatments, and oral nutricosmetic boosters with transparent ingredient breakdowns and usage guidance.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. FOUR PILLARS */}
+      <section className="py-16 bg-white border-y border-gray-100">
+        <div className="max-w-7xl mx-auto px-6">
+          <SectionHeader
+            title="The Cosmatrix Standard"
+            subtitle="Four non-negotiable commitments behind every order we fulfill."
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {pillars.map((item, idx) => {
+              const Icon = item.icon;
+              return (
+                <div key={idx} className="bg-[#fbfbfb] p-6 rounded-2xl border border-gray-100">
+                  <div className="w-11 h-11 rounded-xl bg-black text-white flex items-center justify-center mb-5">
+                    <Icon size={20} />
+                  </div>
+                  <h3 className="font-serif text-lg text-gray-900 mb-2">{item.title}</h3>
+                  <p className="text-xs text-gray-500 leading-relaxed font-light">{item.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 5. CTA BANNER */}
+      <section className="pt-16 px-6 max-w-7xl mx-auto">
+        <div className="bg-[#0a0a0a] text-white rounded-3xl p-8 md:p-12 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div>
+            <h2 className="font-serif text-2xl md:text-3xl mb-2">Have questions about sourcing or product authenticity?</h2>
+            <p className="text-gray-400 text-sm font-light">Our team is available on WhatsApp and email for clinic inquiries and product guidance.</p>
+          </div>
+          {navigateTo && (
+            <Button
+              onClick={() => navigateTo('contact')}
+              className="!bg-[#E8A0BF] !text-black hover:!bg-white px-8 py-4 text-xs font-bold uppercase tracking-widest shrink-0"
+            >
+              Get in Touch
+            </Button>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------
+   CONTACT VIEW (IMPROVED)
+------------------------------------------------------------------ */
 const ContactView = ({ showToast }) => {
-  const [formData, setFormData] = useState({ name: '', clinicName: '', email: '', phone: '', message: '' });
+  const [inquiryType, setInquiryType] = useState('Retail & Product Guidance');
+  const [openFaq, setOpenFaq] = useState(0);
+  const [formData, setFormData] = useState({
+    name: '',
+    clinicName: '',
+    email: '',
+    phone: '',
+    message: ''
+  });
+
+  const inquiryOptions = [
+    'Retail & Product Guidance',
+    'Clinic / Wholesale B2B',
+    'Order & Payment Support',
+    'Batch & Authenticity Check'
+  ];
+
+  const handleChange = (e) => {
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
-    showToast("Opening WhatsApp...", "success");
+
+    const lines = [
+      `*New Inquiry — Cosmatrix International*`,
+      `*Topic:* ${inquiryType}`,
+      `*Name:* ${formData.name}`,
+      formData.clinicName ? `*Clinic / Business:* ${formData.clinicName}` : null,
+      `*Phone:* ${formData.phone}`,
+      formData.email ? `*Email:* ${formData.email}` : null,
+      `*Message:* ${formData.message}`
+    ].filter(Boolean);
+
+    const whatsappUrl = `https://wa.me/8123453510?text=${encodeURIComponent(lines.join('\n'))}`;
+
+    if (showToast) {
+      showToast("Redirecting to WhatsApp with your inquiry...", "success");
+    }
+
+    window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+
+    setFormData({
+      name: '',
+      clinicName: '',
+      email: '',
+      phone: '',
+      message: ''
+    });
   };
-  const handleChange = (e) => setFormData({...formData, [e.target.name]: e.target.value});
+
   return (
-    <div className="animate-fade-in bg-[#fbfbfb] min-h-screen pb-24 p-12 max-w-xl mx-auto">
-      <h2 className="font-serif text-3xl mb-6">Contact Us</h2>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <input required name="name" placeholder="Name" className="w-full p-3 border rounded" value={formData.name} onChange={handleChange} />
-        <input required name="phone" placeholder="Phone" className="w-full p-3 border rounded" value={formData.phone} onChange={handleChange} />
-        <textarea required name="message" placeholder="Message" className="w-full p-3 border rounded" value={formData.message} onChange={handleChange}></textarea>
-        <Button type="submit" className="w-full">Send Message</Button>
-      </form>
+    <div className="animate-fade-in bg-[#fbfbfb] min-h-screen pb-24">
+      {/* 1. EDITORIAL HERO */}
+      <section className="bg-[#0a0a0a] text-white py-20 md:py-28 px-6 text-center">
+        <div className="max-w-4xl mx-auto">
+          <span className="inline-block text-[#E8A0BF] text-xs font-bold uppercase tracking-[0.25em] mb-4">
+            Concierge & B2B Desk
+          </span>
+          <h1 className="font-serif text-4xl md:text-6xl leading-tight mb-4">
+            Get in Touch
+          </h1>
+          <p className="text-gray-400 text-sm md:text-base font-light max-w-2xl mx-auto leading-relaxed">
+            Reach out for product recommendations, wholesale clinic price lists, batch verification, or order assistance.
+          </p>
+        </div>
+      </section>
+
+      {/* 2. MAIN CONTACT GRID */}
+      <section className="max-w-7xl mx-auto px-6 -mt-10 relative z-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Left Column: Direct Channels & Info (5 cols) */}
+          <div className="lg:col-span-5 space-y-5">
+            <div className="bg-white p-7 rounded-2xl border border-gray-100 shadow-xs space-y-6">
+              <div>
+                <span className="text-[#E8A0BF] text-[10px] font-bold uppercase tracking-widest">Direct Channels</span>
+                <h2 className="font-serif text-2xl text-gray-900 mt-1">We Respond Within Hours</h2>
+              </div>
+
+              <div className="space-y-4">
+                <a
+                  href="https://wa.me/8123453510"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-start gap-4 p-4 rounded-xl bg-[#fbfbfb] border border-gray-100 hover:border-black transition-colors group"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-black text-white flex items-center justify-center shrink-0 group-hover:bg-[#E8A0BF] group-hover:text-black transition-colors">
+                    <Phone size={18} />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold uppercase tracking-wider text-gray-400">WhatsApp Desk</div>
+                    <div className="font-serif text-lg text-gray-900 mt-0.5">+91 81234 53510</div>
+                    <div className="text-xs text-gray-500 mt-0.5">Fastest response for stock & wholesale lists</div>
+                  </div>
+                </a>
+
+                <a
+                  href="mailto:cosmatriixx@gmail.com"
+                  className="flex items-start gap-4 p-4 rounded-xl bg-[#fbfbfb] border border-gray-100 hover:border-black transition-colors group"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-black text-white flex items-center justify-center shrink-0 group-hover:bg-[#E8A0BF] group-hover:text-black transition-colors">
+                    <Mail size={18} />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold uppercase tracking-wider text-gray-400">Official Email</div>
+                    <div className="font-serif text-lg text-gray-900 mt-0.5 break-all">cosmatriixx@gmail.com</div>
+                    <div className="text-xs text-gray-500 mt-0.5">For clinic onboarding, GST invoices & bulk quotes</div>
+                  </div>
+                </a>
+
+                <div className="flex items-start gap-4 p-4 rounded-xl bg-[#fbfbfb] border border-gray-100">
+                  <div className="w-10 h-10 rounded-xl bg-[#E8A0BF]/15 text-black flex items-center justify-center shrink-0">
+                    <Clock size={18} />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold uppercase tracking-wider text-gray-400">Dispatch & Support Hours</div>
+                    <div className="font-serif text-base text-gray-900 mt-0.5">Mon – Sat: 10:00 AM – 7:00 PM IST</div>
+                    <div className="text-xs text-gray-500 mt-0.5">Orders placed before 3 PM typically ship same day</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* B2B Partner Note Card */}
+            <div className="bg-[#0a0a0a] text-white p-7 rounded-2xl">
+              <div className="flex items-center gap-2.5 text-[#E8A0BF] text-xs font-bold uppercase tracking-widest mb-2">
+                <Building2 size={15} /> Clinic & Reseller Program
+              </div>
+              <h3 className="font-serif text-xl mb-2">Ordering for a Clinic or Salon?</h3>
+              <p className="text-gray-400 text-xs font-light leading-relaxed">
+                Select <strong className="text-white">Clinic / Wholesale B2B</strong> in the form and include your clinic or business name to receive our latest tiered price sheet.
+              </p>
+            </div>
+          </div>
+
+          {/* Right Column: Interactive Inquiry Form (7 cols) */}
+          <div className="lg:col-span-7 bg-white p-7 sm:p-10 rounded-2xl border border-gray-100 shadow-xs">
+            <span className="text-[#E8A0BF] text-[10px] font-bold uppercase tracking-widest">Send a Message</span>
+            <h2 className="font-serif text-2xl sm:text-3xl text-gray-900 mt-1 mb-2">How Can We Help?</h2>
+            <p className="text-sm text-gray-500 font-light mb-6">
+              Choose an inquiry category below and your message will open pre-formatted in WhatsApp for immediate assistance.
+            </p>
+
+            {/* Inquiry Type Pills */}
+            <div className="mb-6">
+              <label className="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-2.5">
+                Inquiry Topic
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {inquiryOptions.map((option) => (
+                  <button
+                    type="button"
+                    key={option}
+                    onClick={() => setInquiryType(option)}
+                    className={`px-3.5 py-2 rounded-lg text-xs font-medium transition-all ${
+                      inquiryType === option
+                        ? 'bg-black text-white shadow-2xs'
+                        : 'bg-gray-50 text-gray-600 border border-gray-200 hover:border-black'
+                    }`}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1.5">Full Name *</label>
+                  <input
+                    required
+                    name="name"
+                    placeholder="e.g. Dr. Anjali Rao"
+                    className="w-full px-4 py-3 text-sm border border-gray-200 rounded-xl focus:border-[#E8A0BF] outline-none bg-[#fbfbfb] focus:bg-white transition-colors"
+                    value={formData.name}
+                    onChange={handleChange}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1.5">WhatsApp / Phone *</label>
+                  <input
+                    required
+                    type="tel"
+                    name="phone"
+                    placeholder="+91 98765 43210"
+                    className="w-full px-4 py-3 text-sm border border-gray-200 rounded-xl focus:border-[#E8A0BF] outline-none bg-[#fbfbfb] focus:bg-white transition-colors"
+                    value={formData.phone}
+                    onChange={handleChange}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1.5">Email Address</label>
+                  <input
+                    type="email"
+                    name="email"
+                    placeholder="you@example.com"
+                    className="w-full px-4 py-3 text-sm border border-gray-200 rounded-xl focus:border-[#E8A0BF] outline-none bg-[#fbfbfb] focus:bg-white transition-colors"
+                    value={formData.email}
+                    onChange={handleChange}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1.5">Clinic / Business Name (Optional)</label>
+                  <input
+                    name="clinicName"
+                    placeholder="For wholesale / B2B inquiries"
+                    className="w-full px-4 py-3 text-sm border border-gray-200 rounded-xl focus:border-[#E8A0BF] outline-none bg-[#fbfbfb] focus:bg-white transition-colors"
+                    value={formData.clinicName}
+                    onChange={handleChange}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1.5">Message or Product Names *</label>
+                <textarea
+                  required
+                  rows={4}
+                  name="message"
+                  placeholder="Tell us which products, quantities, or details you need help with..."
+                  className="w-full px-4 py-3 text-sm border border-gray-200 rounded-xl focus:border-[#E8A0BF] outline-none bg-[#fbfbfb] focus:bg-white transition-colors resize-none"
+                  value={formData.message}
+                  onChange={handleChange}
+                />
+              </div>
+
+              <Button type="submit" className="w-full py-4 text-xs uppercase tracking-widest font-bold">
+                Send via WhatsApp <ArrowRight size={16} className="ml-2" />
+              </Button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. FREQUENTLY ASKED QUESTIONS */}
+      {FAQS && FAQS.length > 0 && (
+        <section className="max-w-4xl mx-auto px-6 pt-20">
+          <SectionHeader
+            title="Frequently Asked Questions"
+            subtitle="Quick answers on product authenticity, shipping timelines, and bulk orders."
+          />
+          <div className="space-y-3">
+            {FAQS.map((faq, idx) => {
+              const isOpen = openFaq === idx;
+              return (
+                <div key={idx} className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setOpenFaq(isOpen ? -1 : idx)}
+                    className="w-full px-6 py-4 text-left flex items-center justify-between gap-4 font-serif text-base text-gray-900"
+                  >
+                    <span>{faq.q}</span>
+                    <ChevronDown
+                      size={18}
+                      className={`text-gray-400 shrink-0 transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <div className="px-6 pb-5 text-sm text-gray-600 font-light leading-relaxed border-t border-gray-50 pt-3">
+                      {faq.a}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 };

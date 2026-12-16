@@ -3088,542 +3088,252 @@ const Footer = ({ setCurrentPage, showToast }) => {
 /* ------------------------------------------------------------------
    HOME VIEW
 ------------------------------------------------------------------ */
-/* ------------------------------------------------------------------
-   HOME VIEW (IMPROVED)
------------------------------------------------------------------- */
-const HomeView = ({ navigateTo, addToCart, setShopFilter, setBrandFilter }) => {
-  const [currentSlide, setCurrentSlide] = useState(0);
-  const [featuredTab, setFeaturedTab] = useState('All');
-  const [openFaq, setOpenFaq] = useState(0);
+const HomeView = ({ navigateTo, addToCart, setShopFilter }) => {
+  const [currentSlide, setCurrentSlide] = useState(0);
+   
+  const slides = [
+    { 
+        id: 1, 
+        mobile: '/image/sl-1.jpg', 
+        desktop: '/image/pc-1.jpg', 
+        btnText: 'Start Shopping', 
+        filter: 'All' 
+    }, 
+    { 
+        id: 2, 
+        mobile: '/image/sl-2.jpg', 
+        desktop: '/image/pc-2.jpg', 
+        btnText: 'Whitening',
+        filter: 'Injection' 
+    }, 
+    { 
+        id: 3, 
+        mobile: '/image/sl-3.jpg', 
+        desktop: '/image/pc-3.jpg', 
+        btnText: 'Weight Management',
+        filter: 'All' 
+    }, 
+    { 
+        id: 4, 
+        mobile: '/image/sl-4.jpg', 
+        desktop: '/image/pc-4.jpg', 
+        btnText: 'Anti-Aging',
+        filter: 'All'
+    }, 
+    { 
+        id: 5, 
+        mobile: '/image/sl-5.jpg', 
+        desktop: '/image/pc-5.jpg', 
+        btnText: 'Hair Care',
+        filter: 'Weight' 
+    },
+    { 
+        id: 6, 
+        mobile: '/image/sl-6.jpg', 
+        desktop: '/image/pc-6.jpg', 
+        btnText: 'Explore Collection', 
+        filter: 'All' 
+    }
+  ];
 
-  const slides = [
-    {
-      id: 1,
-      mobile: '/image/sl-1.jpg',
-      desktop: '/image/pc-1.jpg',
-      eyebrow: 'Authorized Clinical & Aesthetic Sourcing',
-      title: 'Science-Backed Formulations for Radiant Skin',
-      subtitle: 'Curated glutathione infusions, cellular boosters, and barrier-fortifying topicals sourced directly from global laboratories.',
-      btnText: 'Start Shopping',
-      filter: 'All'
-    },
-    {
-      id: 2,
-      mobile: '/image/sl-2.jpg',
-      desktop: '/image/pc-2.jpg',
-      eyebrow: 'Swiss, Italian & Japanese Formulations',
-      title: 'High-Potency Whitening & Cellular Infusions',
-      subtitle: 'Explore Glutax, Miracle White, NC24, and Aqua Skin clinical-grade complexes.',
-      btnText: 'Shop Injections',
-      filter: 'Injection'
-    },
-    {
-      id: 3,
-      mobile: '/image/sl-3.jpg',
-      desktop: '/image/pc-3.jpg',
-      eyebrow: 'Daily Epidermal Care',
-      title: 'Topical Brightening Creams & Soaps',
-      subtitle: 'Targeted overnight repair and antioxidant cleansing with Vita Glow and Glowtiqa Paris.',
-      btnText: 'Explore Topicals',
-      filter: 'Cream'
-    },
-    {
-      id: 4,
-      mobile: '/image/sl-4.jpg',
-      desktop: '/image/pc-4.jpg',
-      eyebrow: 'Metabolic & Wellness Support',
-      title: 'Targeted Weight & Fat Metabolism',
-      subtitle: 'Pharmaceutical-grade L-Carnitine & CLA formulations for energy and body contouring.',
-      btnText: 'Weight Management',
-      filter: 'Weight'
-    }
-  ];
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentSlide((prev) => (prev + 1) % slides.length);
+    }, 60000);
+    return () => clearTimeout(timer);
+  }, [slides.length]);
 
-  const featuredCategories = [
-    { name: 'Injection', label: 'IV & IM Infusions', count: 'Glutathione & Cellular', tag: 'Clinical' },
-    { name: 'Booster Injection', label: 'Skin Boosters', count: 'Rapid Brightening', tag: 'Popular' },
-    { name: 'Cream', label: 'Topical Creams', count: 'Night & Barrier Care', tag: 'Daily Care' },
-    { name: 'Soap', label: 'Brightening Soaps', count: 'Glutathione Cleansers', tag: 'Essentials' },
-    { name: 'Treatment', label: 'Targeted Treatments', count: 'Lip & Spot Care', tag: 'Specialty' },
-    { name: 'Weight', label: 'Weight Management', count: 'L-Carnitine & CLA', tag: 'Metabolic' }
-  ];
+  return (
+  <div className="animate-fade-in bg-[#fbfbfb]">
+    {/* TICKER - MOVED ABOVE SLIDES WITH MARQUEE EFFECT */}
+    <div className="bg-black text-white/80 py-3 border-b border-white/10 overflow-hidden relative z-20">
+        <div className="flex animate-marquee" style={{ width: '200%' }}>
+            <div className="flex items-center gap-8 md:gap-12 px-4 text-[10px] md:text-xs tracking-widest uppercase font-medium whitespace-nowrap">
+                <span className="flex items-center gap-2"><ShieldCheck size={14} className="text-[#E8A0BF]"/> 100% Authentic</span>
+                <span className="flex items-center gap-2"><Truck size={14} className="text-[#E8A0BF]"/> Pan India Shipping</span>
+                <span className="flex items-center gap-2"><Award size={14} className="text-[#E8A0BF]"/> Authorized Distributor</span>
+                <span className="flex items-center gap-2"><MapPin size={14} className="text-[#E8A0BF]"/> 24-48h Dispatch</span>
+                <span className="flex items-center gap-2"><Globe size={14} className="text-[#E8A0BF]"/> Direct Sourcing</span>
+                {/* Duplicate for seamless loop */}
+                <span className="flex items-center gap-2"><ShieldCheck size={14} className="text-[#E8A0BF]"/> 100% Authentic</span>
+                <span className="flex items-center gap-2"><Truck size={14} className="text-[#E8A0BF]"/> Pan India Shipping</span>
+                <span className="flex items-center gap-2"><Award size={14} className="text-[#E8A0BF]"/> Authorized Distributor</span>
+                <span className="flex items-center gap-2"><MapPin size={14} className="text-[#E8A0BF]"/> 24-48h Dispatch</span>
+                <span className="flex items-center gap-2"><Globe size={14} className="text-[#E8A0BF]"/> Direct Sourcing</span>
+            </div>
+            <div className="flex items-center gap-8 md:gap-12 px-4 text-[10px] md:text-xs tracking-widest uppercase font-medium whitespace-nowrap">
+                <span className="flex items-center gap-2"><ShieldCheck size={14} className="text-[#E8A0BF]"/> 100% Authentic</span>
+                <span className="flex items-center gap-2"><Truck size={14} className="text-[#E8A0BF]"/> Pan India Shipping</span>
+                <span className="flex items-center gap-2"><Award size={14} className="text-[#E8A0BF]"/> Authorized Distributor</span>
+                <span className="flex items-center gap-2"><MapPin size={14} className="text-[#E8A0BF]"/> 24-48h Dispatch</span>
+                <span className="flex items-center gap-2"><Globe size={14} className="text-[#E8A0BF]"/> Direct Sourcing</span>
+            </div>
+        </div>
+    </div>
 
-  const spotlightBrands = [
-    'Glutax',
-    'Miracle White',
-    'Aqua Skin',
-    'NC24',
-    'Cindyrella',
-    'Biocell',
-    'Bio Rae',
-    'Vita Glow',
-    'Glowtiqa Paris',
-    'Relumins'
-  ];
+    {/* HERO SECTION - SLIDER */}
+    <div className="relative w-full min-h-[85vh] bg-black flex flex-col justify-end items-center text-center overflow-hidden">
+        {/* Slides */}
+        {slides.map((slide, index) => (
+          <div 
+            key={slide.id}
+            className={`absolute inset-0 transition-opacity duration-1000 ${index === currentSlide ? 'opacity-100 z-[1]' : 'opacity-0 z-0'}`}
+          >
+            {/* MOBILE IMAGE */}
+            <div 
+              className="absolute inset-0 bg-cover bg-center md:hidden"
+              style={{ backgroundImage: `url("${slide.mobile}")` }}
+            />
+            
+            {/* DESKTOP IMAGE */}
+            <div 
+              className="absolute inset-0 bg-cover bg-center hidden md:block"
+              style={{ backgroundImage: `url("${slide.desktop}")` }}
+            />
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % slides.length);
-    }, 6000);
-    return () => clearInterval(timer);
-  }, [slides.length]);
+            <div className="absolute inset-0 bg-black/10" />
+          </div>
+        ))}
+        {/* Slide Navigation Buttons */}
+        <button 
+          onClick={() => setCurrentSlide((currentSlide - 1 + slides.length) % slides.length)}
+          className="absolute left-3 md:left-6 top-1/2 -translate-y-1/2 z-30 w-10 h-10 md:w-12 md:h-12 rounded-full bg-black/70 border border-white/20 shadow-[0_0_10px_rgba(255,0,150,0.4)] flex items-center justify-center transition-all duration-300 hover:bg-black/90 hover:scale-110 active:scale-95"
+        >
+          <span className="text-white text-xl font-bold">{'‹'}</span>
+        </button>
 
-  const nextSlide = () => setCurrentSlide((prev) => (prev + 1) % slides.length);
-  const prevSlide = () => setCurrentSlide((prev) => (prev - 1 + slides.length) % slides.length);
+        <button 
+          onClick={() => setCurrentSlide((currentSlide + 1) % slides.length)}
+          className="absolute right-3 md:right-6 top-1/2 -translate-y-1/2 z-30 w-10 h-10 md:w-12 md:h-12 rounded-full bg-black/70 border border-white/20 shadow-[0_0_10px_rgba(255,0,150,0.4)] flex items-center justify-center transition-all duration-300 hover:bg-black/90 hover:scale-110 active:scale-95"
+        >
+          <span className="text-white text-xl font-bold">{'›'}</span>
+        </button>
+        
+        {/* Dynamic Button Overlay */}
+        <div className="relative z-20 pb-20 md:pb-24 w-full flex justify-center">
+            <div className="animate-slide-up">
+                <Button 
+                    onClick={() => {
+                        setShopFilter(slides[currentSlide].filter);
+                        navigateTo('shop');
+                    }} 
+                    variant="secondary" 
+                    className="px-10 py-4 text-sm font-bold tracking-widest uppercase shadow-[0_0_20px_rgba(232,160,191,0.5)] bg-[#E8A0BF] text-black border-2 border-transparent hover:bg-white hover:scale-105 transition-all duration-300"
+                >
+                    {slides[currentSlide].btnText}
+                </Button>
+            </div>
+        </div>
+        
+        {/* Slide Indicators */}
+        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 flex gap-2 z-20">
+          {slides.map((_, index) => (
+            <button
+              key={index}
+              onClick={() => setCurrentSlide(index)}
+              className={`w-2 h-2 rounded-full transition-all duration-300 ${
+                index === currentSlide ? 'bg-[#E8A0BF] w-8' : 'bg-white/50 hover:bg-white'
+              }`}
+            />
+          ))}
+        </div>
+    </div>
 
-  const featuredProducts = PRODUCTS.filter((p) => {
-    if (featuredTab === 'All') return true;
-    return (p.category || '').trim().toLowerCase() === featuredTab.toLowerCase();
-  }).slice(0, 6);
 
-  const handleBrandClick = (brand) => {
-    if (setBrandFilter) setBrandFilter(brand);
-    setShopFilter('All');
-    navigateTo('shop');
-  };
+    {/* CURATED CATEGORIES */}
+    <section className="py-12 md:py-20 px-6 max-w-7xl mx-auto">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {[
+                { name: 'Whitening Injections', img: '/image/injcover.jpg', desc: 'Glutathione & Stem Cell', filter: 'Injection' },
+                { name: 'Whitening Creams', img: '/image/creamcover.jpg', desc: 'Topical Formulations', filter: 'Cream' },
+                { name: 'Whitening tablets/capsules', img: '/image/capsulecover.jpg', desc: 'Maintenance & Care', filter: 'Supplement' }
+            ].map((cat, idx) => (
+                <div 
+                    key={idx}
+                    onClick={() => { setShopFilter(cat.filter); navigateTo('shop'); }}
+                    className="group relative h-[250px] md:h-[400px] overflow-hidden rounded-xl cursor-pointer shadow-sm hover:shadow-xl transition-all duration-500"
+                >
+                    <div className="absolute inset-0 bg-black/30 group-hover:bg-black/20 transition-colors z-10" />
+                    <img loading="lazy" src={cat.img} alt={cat.name} className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                    <div className="absolute bottom-0 left-0 right-0 p-6 md:p-8 z-20 bg-gradient-to-t from-black/90 to-transparent">
+                        <h3 className="text-white font-serif text-2xl md:text-3xl mb-1 translate-y-2 group-hover:translate-y-0 transition-transform duration-500">{cat.name}</h3>
+                        <p className="text-white/80 text-xs md:text-sm font-light mb-3 opacity-0 group-hover:opacity-100 transition-opacity duration-500 delay-100">{cat.desc}</p>
+                        <span className="text-[#E8A0BF] text-[10px] font-bold tracking-widest uppercase flex items-center gap-2 group-hover:gap-3 transition-all">Shop Now <ArrowRight size={12}/></span>
+                    </div>
+                </div>
+            ))}
+        </div>
+    </section>
 
-  return (
-    <div className="animate-fade-in bg-[#fbfbfb]">
-      {/* 1. SEAMLESS TRUST MARQUEE */}
-      <div className="bg-black text-white/90 py-2.5 border-b border-white/10 overflow-hidden relative z-20">
-        <div className="flex animate-marquee whitespace-nowrap" style={{ width: 'max-content' }}>
-          {[0, 1].map((loopIdx) => (
-            <div key={loopIdx} className="flex items-center gap-10 px-5 text-[10px] md:text-xs tracking-widest uppercase font-medium">
-              <span className="flex items-center gap-2"><ShieldCheck size={14} className="text-[#E8A0BF]" /> 100% Authentic Batch-Verified Formulations</span>
-              <span className="flex items-center gap-2"><Truck size={14} className="text-[#E8A0BF]" /> Express Pan-India Dispatch</span>
-              <span className="flex items-center gap-2"><Award size={14} className="text-[#E8A0BF]" /> Swiss, Italian, Korean & Japanese Imports</span>
-              <span className="flex items-center gap-2"><Sparkles size={14} className="text-[#E8A0BF]" /> Clinic & Wholesale Partner Pricing Available</span>
-            </div>
-          ))}
-        </div>
-      </div>
 
-      {/* 2. INTERACTIVE HERO SLIDER */}
-      <section className="relative w-full min-h-[78vh] md:min-h-[85vh] bg-black flex flex-col justify-end overflow-hidden group">
-        {slides.map((slide, index) => (
-          <div
-            key={slide.id}
-            className={`absolute inset-0 transition-opacity duration-1000 ${
-              index === currentSlide ? 'opacity-100 z-[1]' : 'opacity-0 z-0 pointer-events-none'
-            }`}
-          >
-            <div className="absolute inset-0 bg-cover bg-center md:hidden" style={{ backgroundImage: `url("${slide.mobile}")` }} />
-            <div className="absolute inset-0 bg-cover bg-center hidden md:block" style={{ backgroundImage: `url("${slide.desktop}")` }} />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/10" />
-          </div>
-        ))}
+    {/* BEST SELLERS GRID */}
+    <section className="py-12 md:py-16 bg-white">
+      <div className="max-w-7xl mx-auto px-6">
+        <div className="flex justify-between items-end mb-8 md:mb-10">
+            <div>
+                <h2 className="font-serif text-2xl md:text-3xl text-gray-900">Bestselling Formulations</h2>
+                <div className="h-0.5 w-12 bg-[#E8A0BF] mt-3"></div>
+            </div>
+            <button onClick={() => navigateTo('shop')} className="hidden md:flex items-center gap-2 text-sm font-medium hover:text-[#E8A0BF] transition-colors">View All <ArrowRight size={16}/></button>
+        </div>
+        
+        {/* Mobile Horizontal Scroll */}
+        <div className="flex md:grid md:grid-cols-3 gap-6 overflow-x-auto md:overflow-visible pb-6 md:pb-0 snap-x snap-mandatory scrollbar-hide -mx-6 px-6 md:mx-0 md:px-0">
+            {PRODUCTS.slice(0, 3).map(product => (
+                 <div key={product.id} className="group cursor-pointer min-w-[260px] md:min-w-0 snap-start" onClick={() => navigateTo('product', product)}>
+                    <div className="relative aspect-square bg-gray-50 rounded-xl overflow-hidden mb-4">
+                        <img loading="lazy" src={product.image} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
+                    </div>
+                    <div className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mb-1">{product.brand}</div>
+                    <h3 className="font-serif text-lg leading-tight mb-2 group-hover:text-[#E8A0BF] transition-colors truncate">{product.name}</h3>
+                    <p className="text-gray-900 font-medium">₹{product.price.toLocaleString()}</p>
+                 </div>
+            ))}
+        </div>
+        
+        <div className="mt-6 text-center md:hidden">
+            <button onClick={() => navigateTo('shop')} className="inline-flex items-center gap-2 text-sm font-medium border-b border-black pb-1">View All Products <ArrowRight size={14}/></button>
+        </div>
+      </div>
+    </section>
 
-        {/* Hero Copy & Dual CTA */}
-        <div className="relative z-20 max-w-7xl mx-auto w-full px-6 pb-16 md:pb-24 text-center md:text-left">
-          <div className="max-w-2xl">
-            <span className="inline-block text-[#E8A0BF] text-[11px] md:text-xs font-bold uppercase tracking-[0.25em] mb-3">
-              {slides[currentSlide].eyebrow}
-            </span>
-            <h1 className="font-serif text-3xl sm:text-5xl md:text-6xl text-white leading-[1.1] mb-4">
-              {slides[currentSlide].title}
-            </h1>
-            <p className="text-white/80 text-sm md:text-base font-light leading-relaxed mb-8 max-w-xl mx-auto md:mx-0">
-              {slides[currentSlide].subtitle}
-            </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center md:justify-start gap-4">
-              <Button
-                onClick={() => {
-                  if (setBrandFilter) setBrandFilter('All Brands');
-                  setShopFilter(slides[currentSlide].filter);
-                  navigateTo('shop');
-                }}
-                className="w-full sm:w-auto px-8 py-4 text-xs md:text-sm font-bold tracking-widest uppercase !bg-[#E8A0BF] !text-black hover:!bg-white transition-all duration-300"
-              >
-                {slides[currentSlide].btnText} <ArrowRight size={16} className="ml-2" />
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  if (setBrandFilter) setBrandFilter('All Brands');
-                  setShopFilter('All');
-                  navigateTo('shop');
-                }}
-                className="w-full sm:w-auto px-8 py-4 text-xs md:text-sm tracking-widest uppercase"
-              >
-                Browse Full Catalog ({PRODUCTS.length})
-              </Button>
-            </div>
-          </div>
+    {/* NEW ARRIVALS GRID */}
+    <section className="py-12 md:py-16 bg-[#fbfbfb]">
+      <div className="max-w-7xl mx-auto px-6">
+        <div className="flex justify-between items-end mb-8 md:mb-10">
+            <div>
+                <h2 className="font-serif text-2xl md:text-3xl text-gray-900">New Arrivals</h2>
+                <div className="h-0.5 w-12 bg-[#E8A0BF] mt-3"></div>
+            </div>
+            <button onClick={() => navigateTo('shop')} className="hidden md:flex items-center gap-2 text-sm font-medium hover:text-[#E8A0BF] transition-colors">Shop New <ArrowRight size={16}/></button>
+        </div>
+        
+        {/* Mobile Horizontal Scroll */}
+        <div className="flex md:grid md:grid-cols-3 gap-6 overflow-x-auto md:overflow-visible pb-6 md:pb-0 snap-x snap-mandatory scrollbar-hide -mx-6 px-6 md:mx-0 md:px-0">
+            {/* Note: This takes items 4, 5, and 6 from your PRODUCTS array. Adjust the slice numbers if needed based on your array length! */}
+            {PRODUCTS.slice(3, 6).map(product => (
+                 <div key={product.id} className="group cursor-pointer min-w-[260px] md:min-w-0 snap-start" onClick={() => navigateTo('product', product)}>
+                    <div className="relative aspect-square bg-gray-50 rounded-xl overflow-hidden mb-4">
+                        {/* NEW Badge overlay */}
+                        <div className="absolute top-3 left-3 bg-black text-white text-[9px] font-bold uppercase tracking-widest px-2 py-1 rounded z-10">New</div>
+                        
+                        <img loading="lazy" src={product.image} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
+                    </div>
+                    <div className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mb-1">{product.brand}</div>
+                    <h3 className="font-serif text-lg leading-tight mb-2 group-hover:text-[#E8A0BF] transition-colors truncate">{product.name}</h3>
+                    <p className="text-gray-900 font-medium">₹{product.price.toLocaleString()}</p>
+                 </div>
+            ))}
+        </div>
+        
+        <div className="mt-6 text-center md:hidden">
+            <button onClick={() => navigateTo('shop')} className="inline-flex items-center gap-2 text-sm font-medium border-b border-black pb-1">Shop New <ArrowRight size={14}/></button>
+        </div>
+      </div>
+    </section>
 
-          {/* Slide Controls & Dots */}
-          <div className="flex items-center justify-between mt-10 pt-6 border-t border-white/15">
-            <div className="flex items-center gap-2">
-              {slides.map((s, idx) => (
-                <button
-                  key={s.id}
-                  onClick={() => setCurrentSlide(idx)}
-                  aria-label={`Go to slide ${idx + 1}`}
-                  className={`h-1.5 rounded-full transition-all duration-300 ${
-                    idx === currentSlide ? 'w-10 bg-[#E8A0BF]' : 'w-2.5 bg-white/40 hover:bg-white/70'
-                  }`}
-                />
-              ))}
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={prevSlide}
-                aria-label="Previous slide"
-                className="w-10 h-10 rounded-full border border-white/25 text-white flex items-center justify-center hover:bg-white hover:text-black transition-colors"
-              >
-                <ArrowLeft size={16} />
-              </button>
-              <button
-                onClick={nextSlide}
-                aria-label="Next slide"
-                className="w-10 h-10 rounded-full border border-white/25 text-white flex items-center justify-center hover:bg-white hover:text-black transition-colors"
-              >
-                <ArrowRight size={16} />
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. VALUE PROPOSITION PILLARS */}
-      <section className="bg-white border-b border-gray-100">
-        <div className="max-w-7xl mx-auto px-6 py-10 grid grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8">
-          <div className="flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-[#E8A0BF]/15 text-black flex items-center justify-center shrink-0">
-              <ShieldCheck size={20} />
-            </div>
-            <div>
-              <h3 className="font-serif text-base text-gray-900">Direct Sourcing</h3>
-              <p className="text-xs text-gray-500 mt-1 leading-relaxed">100% genuine batch-verified inventory from authorized manufacturers.</p>
-            </div>
-          </div>
-          <div className="flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-[#E8A0BF]/15 text-black flex items-center justify-center shrink-0">
-              <Thermometer size={20} />
-            </div>
-            <div>
-              <h3 className="font-serif text-base text-gray-900">Climate-Safe Storage</h3>
-              <p className="text-xs text-gray-500 mt-1 leading-relaxed">Temperature-controlled handling to preserve active potency.</p>
-            </div>
-          </div>
-          <div className="flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-[#E8A0BF]/15 text-black flex items-center justify-center shrink-0">
-              <Truck size={20} />
-            </div>
-            <div>
-              <h3 className="font-serif text-base text-gray-900">Fast India Delivery</h3>
-              <p className="text-xs text-gray-500 mt-1 leading-relaxed">24-hour dispatch with 2–3 day delivery across major metro cities.</p>
-            </div>
-          </div>
-          <div className="flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-[#E8A0BF]/15 text-black flex items-center justify-center shrink-0">
-              <Building2 size={20} />
-            </div>
-            <div>
-              <h3 className="font-serif text-base text-gray-900">Clinic & Retail Ready</h3>
-              <p className="text-xs text-gray-500 mt-1 leading-relaxed">Serving aesthetic clinics, dermatologists, and individual buyers.</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. SHOP BY CATEGORY */}
-      <section className="py-14 md:py-20 max-w-7xl mx-auto px-6">
-        <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
-          <div>
-            <span className="text-[#E8A0BF] text-xs font-bold uppercase tracking-widest">Curated Departments</span>
-            <h2 className="font-serif text-3xl md:text-4xl text-gray-900 mt-1">Shop by Category</h2>
-          </div>
-          <button
-            onClick={() => {
-              if (setBrandFilter) setBrandFilter('All Brands');
-              setShopFilter('All');
-              navigateTo('shop');
-            }}
-            className="inline-flex items-center gap-2 text-sm font-medium text-gray-900 hover:text-[#E8A0BF] transition-colors"
-          >
-            Explore All Categories <ArrowRight size={16} />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-          {featuredCategories.map((cat) => (
-            <button
-              key={cat.name}
-              onClick={() => {
-                if (setBrandFilter) setBrandFilter('All Brands');
-                setShopFilter(cat.name);
-                navigateTo('shop');
-              }}
-              className="group text-left bg-white p-5 rounded-2xl border border-gray-100 hover:border-black hover:shadow-xl transition-all duration-300 flex flex-col justify-between min-h-[155px]"
-            >
-              <div className="flex items-center justify-between w-full">
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 group-hover:bg-[#E8A0BF] group-hover:text-black transition-colors">
-                  {cat.tag}
-                </span>
-                <ArrowUpRight size={16} className="text-gray-300 group-hover:text-black group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-              </div>
-              <div className="mt-6">
-                <h3 className="font-serif text-lg text-gray-900 group-hover:text-black">{cat.label}</h3>
-                <p className="text-xs text-gray-400 mt-1">{cat.count}</p>
-              </div>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* 5. FEATURED FORMULATIONS WITH FILTER TABS */}
-      <section className="py-14 md:py-20 bg-white border-y border-gray-100">
-        <div className="max-w-7xl mx-auto px-6">
-          <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-6">
-            <div>
-              <span className="text-[#E8A0BF] text-xs font-bold uppercase tracking-widest">Most Requested</span>
-              <h2 className="font-serif text-3xl md:text-4xl text-gray-900 mt-1">Featured Formulations</h2>
-              <div className="h-0.5 w-14 bg-[#E8A0BF] mt-4"></div>
-            </div>
-
-            {/* Category Filter Pills */}
-            <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-1">
-              {['All', 'Injection', 'Cream', 'Soap', 'Weight'].map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => setFeaturedTab(tab)}
-                  className={`px-4 py-2 rounded-full text-xs font-medium tracking-wide transition-all whitespace-nowrap ${
-                    featuredTab === tab
-                      ? 'bg-black text-white shadow-sm'
-                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                  }`}
-                >
-                  {tab === 'All' ? 'All Featured' : `${tab}s`}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {featuredProducts.length > 0 ? (
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-6 md:gap-8">
-              {featuredProducts.map((product) => (
-                <div
-                  key={product.id}
-                  onClick={() => navigateTo('product', product)}
-                  className="group cursor-pointer bg-[#fbfbfb] rounded-2xl overflow-hidden border border-gray-100 hover:border-gray-200 hover:bg-white hover:shadow-2xl transition-all duration-500 flex flex-col"
-                >
-                  <div className="relative aspect-square bg-white overflow-hidden">
-                    <img
-                      loading="lazy"
-                      src={product.image}
-                      alt={product.name}
-                      className="w-full h-full object-cover mix-blend-multiply group-hover:scale-105 transition-transform duration-700"
-                    />
-                    {product.volume && (
-                      <span className="absolute top-3 left-3 bg-white/90 backdrop-blur-sm text-[10px] font-medium text-gray-700 px-2.5 py-1 rounded-full border border-gray-100">
-                        {product.volume}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="p-4 md:p-5 flex-1 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest mb-1.5">
-                        <span className="text-[#E8A0BF] truncate">{product.brand}</span>
-                        <span className="text-gray-400 shrink-0 ml-2">{product.category}</span>
-                      </div>
-                      <h3 className="font-serif text-base md:text-lg text-gray-900 leading-snug mb-1.5 line-clamp-2 group-hover:text-black">
-                        {product.name}
-                      </h3>
-                      <p className="text-xs text-gray-500 line-clamp-1 mb-4">{product.description}</p>
-                    </div>
-
-                    <div className="flex items-center justify-between pt-3 border-t border-gray-100">
-                      <span className="font-serif text-lg md:text-xl font-medium text-gray-900">
-                        ₹{product.price.toLocaleString()}
-                      </span>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          addToCart(product);
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-black text-white text-xs font-medium hover:bg-[#E8A0BF] hover:text-black transition-colors active:scale-95"
-                      >
-                        <Plus size={14} /> <span className="hidden sm:inline">Add</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="text-center py-12 text-gray-400 text-sm">
-              Paste your products into <code className="text-black">PRODUCTS</code> to display featured items here.
-            </div>
-          )}
-
-          <div className="mt-12 text-center">
-            <Button
-              onClick={() => {
-                if (setBrandFilter) setBrandFilter('All Brands');
-                setShopFilter('All');
-                navigateTo('shop');
-              }}
-              className="px-10 py-4 text-xs uppercase tracking-widest"
-            >
-              View All {PRODUCTS.length} Products <ArrowRight size={16} className="ml-2" />
-            </Button>
-          </div>
-        </div>
-      </section>
-
-      {/* 6. FEATURED BRANDS DIRECTORY */}
-      <section className="py-14 md:py-16 max-w-7xl mx-auto px-6">
-        <div className="text-center max-w-xl mx-auto mb-10">
-          <span className="text-[#E8A0BF] text-xs font-bold uppercase tracking-widest">Authorized Houses</span>
-          <h2 className="font-serif text-3xl text-gray-900 mt-1">Shop by Brand</h2>
-          <p className="text-gray-500 text-sm font-light mt-2">
-            Filter directly by globally recognized clinical and cosmetic formulations.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          {spotlightBrands.map((brand) => (
-            <button
-              key={brand}
-              onClick={() => handleBrandClick(brand)}
-              className="px-5 py-3 rounded-xl bg-white border border-gray-200/80 text-sm font-serif text-gray-800 hover:border-black hover:bg-black hover:text-white transition-all duration-300 shadow-xs"
-            >
-              {brand}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* 7. WHOLESALE & CLINIC PARTNER BANNER */}
-      <section className="py-10 px-6 max-w-7xl mx-auto">
-        <div className="bg-[#0a0a0a] text-white rounded-3xl p-8 md:p-14 relative overflow-hidden flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
-          <div className="relative z-10 max-w-2xl">
-            <span className="inline-flex items-center gap-2 text-[#E8A0BF] text-xs font-bold uppercase tracking-widest mb-3">
-              <Stethoscope size={14} /> B2B & Aesthetic Clinics
-            </span>
-            <h2 className="font-serif text-3xl md:text-4xl leading-tight mb-4">
-              Partner with Cosmatrix for Clinic & Wholesale Supply
-            </h2>
-            <p className="text-gray-400 text-sm md:text-base font-light leading-relaxed">
-              Access tiered bulk pricing, priority stock allocation, GST invoicing, and dedicated WhatsApp fulfillment support for dermatology clinics, spas, and resellers across India.
-            </p>
-          </div>
-          <div className="relative z-10 flex flex-col sm:flex-row gap-3 w-full lg:w-auto shrink-0">
-            <Button
-              onClick={() => navigateTo('contact')}
-              className="!bg-[#E8A0BF] !text-black hover:!bg-white px-8 py-4 text-xs font-bold uppercase tracking-widest"
-            >
-              Request Wholesale List
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => navigateTo('about')}
-              className="px-8 py-4 text-xs uppercase tracking-widest"
-            >
-              Our Standards
-            </Button>
-          </div>
-        </div>
-      </section>
-
-      {/* 8. PRACTITIONER TESTIMONIALS */}
-      {TESTIMONIALS && TESTIMONIALS.length > 0 && (
-        <section className="py-14 md:py-20 bg-white border-t border-gray-100">
-          <div className="max-w-7xl mx-auto px-6">
-            <SectionHeader
-              title="Trusted by Practitioners & Buyers"
-              subtitle="Feedback from clinics and skincare professionals sourcing through Cosmatrix."
-            />
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {TESTIMONIALS.map((t) => (
-                <div key={t.id} className="bg-[#fbfbfb] p-7 rounded-2xl border border-gray-100 flex flex-col justify-between">
-                  <div>
-                    <div className="flex gap-1 text-[#E8A0BF] mb-4">
-                      {[...Array(5)].map((_, i) => (
-                        <Star key={i} size={14} fill="#E8A0BF" />
-                      ))}
-                    </div>
-                    <p className="text-gray-700 text-sm leading-relaxed italic mb-6">“{t.quote}”</p>
-                  </div>
-                  <div className="pt-4 border-t border-gray-100">
-                    <div className="font-serif text-base text-gray-900">{t.name}</div>
-                    <div className="text-xs text-gray-400">{t.role} • {t.clinic}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* 9. JOURNAL & FAQS */}
-      <section className="py-14 md:py-20 max-w-7xl mx-auto px-6">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-          {/* Journal Highlights */}
-          <div>
-            <div className="flex items-end justify-between mb-6">
-              <div>
-                <span className="text-[#E8A0BF] text-xs font-bold uppercase tracking-widest">Education</span>
-                <h2 className="font-serif text-2xl md:text-3xl text-gray-900 mt-1">From the Journal</h2>
-              </div>
-              <button onClick={() => navigateTo('blog')} className="text-xs font-medium text-gray-600 hover:text-black flex items-center gap-1">
-                Read All <ArrowRight size={14} />
-              </button>
-            </div>
-            <div className="space-y-4">
-              {BLOG_POSTS.slice(0, 2).map((post) => (
-                <div
-                  key={post.id}
-                  onClick={() => navigateTo('blog-post', post)}
-                  className="group cursor-pointer bg-white p-6 rounded-2xl border border-gray-100 hover:shadow-lg transition-all"
-                >
-                  <div className="flex items-center gap-3 text-[11px] text-gray-400 mb-2">
-                    <span className="text-[#E8A0BF] font-semibold uppercase tracking-wider">{post.category}</span>
-                    <span>•</span>
-                    <span>{post.date}</span>
-                  </div>
-                  <h3 className="font-serif text-xl text-gray-900 group-hover:text-[#E8A0BF] transition-colors mb-2">
-                    {post.title}
-                  </h3>
-                  <p className="text-gray-500 text-sm line-clamp-2">{post.excerpt}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Quick FAQs */}
-          <div>
-            <div className="mb-6">
-              <span className="text-[#E8A0BF] text-xs font-bold uppercase tracking-widest">Support</span>
-              <h2 className="font-serif text-2xl md:text-3xl text-gray-900 mt-1">Common Questions</h2>
-            </div>
-            <div className="space-y-3">
-              {FAQS.map((faq, idx) => {
-                const isOpen = openFaq === idx;
-                return (
-                  <div key={idx} className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-                    <button
-                      onClick={() => setOpenFaq(isOpen ? -1 : idx)}
-                      className="w-full px-6 py-4 text-left flex items-center justify-between gap-4 font-serif text-base text-gray-900"
-                    >
-                      <span>{faq.q}</span>
-                      <ChevronDown size={18} className={`text-gray-400 shrink-0 transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
-                    </button>
-                    {isOpen && (
-                      <div className="px-6 pb-5 text-sm text-gray-600 font-light leading-relaxed border-t border-gray-50 pt-3">
-                        {faq.a}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
-  );
+  </div>
+  );
 };
 
 /* ------------------------------------------------------------------

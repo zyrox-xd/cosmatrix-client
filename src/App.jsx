@@ -305,10 +305,10 @@ const BLOG_POSTS = [
 const PRODUCTS = [
  {
   "id": 1,
-  "name": "Iskin SLC24A5 Chromosome Phase IX Glutathione Whitening Injection(test)",
+  "name": "Iskin SLC24A5 Chromosome Phase IX Glutathione Whitening Injection",
   "category": "Injection",
   "brand": "iSkin",
-  "price": 1,
+  "price": 24000,
   "image": "/image/IMG_1910.JPG",
   "description": "Gene-Targeted Whitening | SLC24A5 Pathway Modulator | High-Concentration Glutathione",
   "details": "<strong>iSkin SLC24A5 Phase IX — Advanced Genetic Pathway Modulation</strong><br/><br/>This cutting-edge formulation targets the SLC24A5 gene, which encodes the NCKX5 protein involved in melanin synthesis. Combined with high-concentration glutathione, it represents a breakthrough in skin whitening science at the molecular level.<br/><br/><strong>Key Components:</strong><br/><ul class=\"list-disc pl-5 mt-2 space-y-1\"><li><strong>High-Concentration Glutathione:</strong> Potent antioxidant that inhibits melanin synthesis and neutralizes free radicals</li><li><strong>SLC24A5 Pathway Modulators:</strong> Proprietary compounds targeting pigmentation at the genetic level</li><li><strong>TriNA Hydrate System:</strong> Advanced nucleotide delivery technology for enhanced absorption</li><li><strong>DNA Protection Complex:</strong> Shields skin cells from oxidative damage and premature aging</li></ul><br/><strong>The Science:</strong> The SLC24A5 gene plays a key role in human pigmentation. This innovative formula combines genetic-targeting technology with high-dose glutathione for multiple mechanisms of action—addressing dark spots, uneven tone, and signs of aging while promoting a naturally radiant complexion.<br/><br/><strong>Origin & Purity:</strong> Swiss-formulated. Paraben-free and organic composition.<br/><br/><strong>Usage:</strong> Professional administration only. Results evaluated after full course. Maintenance protocol recommended after achieving desired tone.<br/><br/><em class=\"text-xs text-gray-400\">Critical Note: Gene modulation in cosmetics is an emerging field with limited long-term safety data. For experimental use under strict medical supervision only. Not for pregnant/nursing women. Results vary by individual. Thorough informed consent required.</em>",

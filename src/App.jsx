@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Helmet } from 'react-helmet';
 import { ShoppingBag, Menu, X, Instagram, Facebook, Linkedin, ArrowRight, Trash2, Plus, Minus, Mail, Phone, MapPin, ShieldCheck, Building2, Stethoscope, FileText, Award, Search, ChevronRight, Filter, Check, ChevronDown, Star, Sparkles, Truck, Globe, ArrowLeft, Calendar, User, Grid, List, ArrowUpRight, ArrowUpDown, Thermometer, Clock, Map, SlidersHorizontal } from 'lucide-react';
 
@@ -2291,7 +2291,7 @@ const SectionHeader = ({ title, subtitle, center = true }) => (
 /* ------------------------------------------------------------------
    NAVIGATION
 ------------------------------------------------------------------ */
-const Navigation = ({ currentPage, setCurrentPage, cartCount, toggleCart, mobileMenuOpen, setMobileMenuOpen, setShopFilter, setBrandFilter, setSearchQuery }) => {
+const Navigation = ({ currentPage, setCurrentPage, cartCount, toggleCart, mobileMenuOpen, setMobileMenuOpen, setSearchQuery }) => {
     const navLinks = [
         { name: 'Home', id: 'home' },
         { name: 'About', id: 'about' },
@@ -2399,12 +2399,12 @@ const Navigation = ({ currentPage, setCurrentPage, cartCount, toggleCart, mobile
 
                     <div className="flex-1 overflow-y-auto">
                         <div className="flex flex-col">
-                            <button onClick={() => {
-                                setShopFilter('All');
-                                setBrandFilter('All Brands');
-                                setCurrentPage('shop');
-                                setMobileMenuOpen(false);
-                            }} className="px-6 py-4 text-left text-gray-800 font-medium border-b border-gray-50 hover:text-black flex justify-between items-center">Shop All <ChevronRight size={16} className="text-gray-400"/></button>
+                            <button
+                                onClick={() => setCurrentPage('shop', null, { category: 'All', brand: 'All Brands' })}
+                                className="px-6 py-4 text-left text-gray-800 font-medium border-b border-gray-50 hover:text-black flex justify-between items-center"
+                            >
+                                Shop All <ChevronRight size={16} className="text-gray-400"/>
+                            </button>
 
                             {/* Categories Accordion */}
                             <div className="border-b border-gray-50">
@@ -2419,12 +2419,7 @@ const Navigation = ({ currentPage, setCurrentPage, cartCount, toggleCart, mobile
                                     {CATEGORIES.map(cat => (
                                         <button
                                             key={cat.id}
-                                            onClick={() => {
-                                                setShopFilter(cat.name);
-                                                setBrandFilter('All Brands');
-                                                setCurrentPage('shop');
-                                                setMobileMenuOpen(false);
-                                            }}
+                                            onClick={() => setCurrentPage('shop', null, { category: cat.name, brand: 'All Brands' })}
                                             className="w-full px-10 py-3 text-left text-sm text-gray-600 hover:text-black border-l-4 border-transparent hover:border-black transition-colors"
                                         >
                                             {cat.name}
@@ -2446,12 +2441,7 @@ const Navigation = ({ currentPage, setCurrentPage, cartCount, toggleCart, mobile
                                     {BRANDS_LIST.map(brand => (
                                         <button
                                             key={brand}
-                                            onClick={() => {
-                                                setBrandFilter(brand);
-                                                setShopFilter('All');
-                                                setCurrentPage('shop');
-                                                setMobileMenuOpen(false);
-                                            }}
+                                            onClick={() => setCurrentPage('shop', null, { category: 'All', brand })}
                                             className="w-full px-10 py-3 text-left text-sm text-gray-600 hover:text-black border-l-4 border-transparent hover:border-black transition-colors block truncate"
                                         >
                                             {brand}
@@ -2624,7 +2614,7 @@ const PaymentSuccessView = ({ navigateTo, showToast }) => {
             Thank you for shopping with COSMATRIX. Your order details have been
             sent to our admin team.
           </p>
-          <Button onClick={() => navigateTo("home")} className="w-full">
+          <Button onClick={() => navigateTo("home", null, { replace: true })} className="w-full">
             Return to Home
           </Button>
           <div className="mt-4 text-xs text-gray-400">Powered by Zomaxa Agency</div>
@@ -3085,7 +3075,7 @@ const Footer = ({ setCurrentPage, showToast }) => {
 /* ------------------------------------------------------------------
    HOME VIEW
 ------------------------------------------------------------------ */
-const HomeView = ({ navigateTo, addToCart, setShopFilter }) => {
+const HomeView = ({ navigateTo, addToCart }) => {
   const [currentSlide, setCurrentSlide] = useState(0);
    
   const slides = [
@@ -3210,10 +3200,7 @@ const HomeView = ({ navigateTo, addToCart, setShopFilter }) => {
         <div className="relative z-20 pb-20 md:pb-24 w-full flex justify-center">
             <div className="animate-slide-up">
                 <Button 
-                    onClick={() => {
-                        setShopFilter(slides[currentSlide].filter);
-                        navigateTo('shop');
-                    }} 
+                    onClick={() => navigateTo('shop', null, { category: slides[currentSlide].filter })}
                     variant="secondary" 
                     className="px-10 py-4 text-sm font-bold tracking-widest uppercase shadow-[0_0_20px_rgba(232,160,191,0.5)] bg-[#E8A0BF] text-black border-2 border-transparent hover:bg-white hover:scale-105 transition-all duration-300"
                 >
@@ -3247,7 +3234,7 @@ const HomeView = ({ navigateTo, addToCart, setShopFilter }) => {
             ].map((cat, idx) => (
                 <div 
                     key={idx}
-                    onClick={() => { setShopFilter(cat.filter); navigateTo('shop'); }}
+                    onClick={() => navigateTo('shop', null, { category: cat.filter })}
                     className="group relative h-[250px] md:h-[400px] overflow-hidden rounded-xl cursor-pointer shadow-sm hover:shadow-xl transition-all duration-500"
                 >
                     <div className="absolute inset-0 bg-black/30 group-hover:bg-black/20 transition-colors z-10" />
@@ -4256,26 +4243,79 @@ const ContactView = ({ showToast }) => {
 /* ------------------------------------------------------------------
    ROUTE HELPERS
 ------------------------------------------------------------------ */
-const getInitialRoute = () => {
-  if (typeof window === "undefined") return "app";
-  return new URLSearchParams(window.location.search).get("order_success") === "1"
-    ? "order-success"
-    : "app";
+const VALID_PAGES = new Set([
+  'home',
+  'about',
+  'shop',
+  'product',
+  'blog',
+  'blog-post',
+  'contact',
+  'terms',
+  'shipping',
+  'return-policy',
+]);
+
+const buildAppUrl = (page, item = null, category = 'All', brand = 'All Brands') => {
+  const params = new URLSearchParams();
+  if (page && page !== 'home') params.set('page', page);
+  if (page === 'product' && item?.id != null) params.set('product', String(item.id));
+  if (page === 'blog-post' && item?.id != null) params.set('post', String(item.id));
+  if (page === 'shop' && category && category !== 'All') params.set('category', category);
+  if (page === 'shop' && brand && brand !== 'All Brands') params.set('brand', brand);
+  const query = params.toString();
+  return query ? `/?${query}` : '/';
+};
+
+const parseAppLocation = () => {
+  if (typeof window === 'undefined') {
+    return {
+      route: 'app',
+      page: 'home',
+      productId: null,
+      postId: null,
+      category: 'All',
+      brand: 'All Brands',
+    };
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('order_success') === '1') {
+    return {
+      route: 'order-success',
+      page: 'home',
+      productId: null,
+      postId: null,
+      category: 'All',
+      brand: 'All Brands',
+    };
+  }
+
+  const rawPage = params.get('page') || 'home';
+  return {
+    route: 'app',
+    page: VALID_PAGES.has(rawPage) ? rawPage : 'home',
+    productId: params.get('product'),
+    postId: params.get('post'),
+    category: params.get('category') || 'All',
+    brand: params.get('brand') || 'All Brands',
+  };
 };
 
 /* ------------------------------------------------------------------
    MAIN APP
 ------------------------------------------------------------------ */
 export default function CosmatrixApp() {
-  const [route, setRoute] = useState(getInitialRoute);
-  const [currentPage, setCurrentPage] = useState('home');
+  const initialLoc = parseAppLocation();
+  const [route, setRoute] = useState(initialLoc.route);
+  const [currentPage, setCurrentPage] = useState(initialLoc.page);
   const [cart, setCart] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [selectedPost, setSelectedPost] = useState(null);
-  const [shopFilter, setShopFilter] = useState('All');
-  const [brandFilter, setBrandFilter] = useState('All Brands');
+  const [shopFilter, setShopFilter] = useState(initialLoc.category);
+  const [brandFilter, setBrandFilter] = useState(initialLoc.brand);
   const [searchQuery, setSearchQuery] = useState('');
   const [toast, setToast] = useState(null);
 
@@ -4288,17 +4328,67 @@ export default function CosmatrixApp() {
     });
   }, []);
 
-  const navigateTo = (page, item = null) => {
+  const syncFromLocation = useCallback(() => {
+    const loc = parseAppLocation();
+    setRoute(loc.route);
+    setCurrentPage(loc.page);
+    setShopFilter(loc.category);
+    setBrandFilter(loc.brand);
+    setMobileMenuOpen(false);
+    setCartOpen(false);
+
+    if (loc.page === 'product' && loc.productId) {
+      setSelectedProduct(PRODUCTS.find((product) => String(product.id) === loc.productId) || null);
+    } else {
+      setSelectedProduct(null);
+    }
+
+    if (loc.page === 'blog-post' && loc.postId) {
+      setSelectedPost(BLOG_POSTS.find((post) => String(post.id) === loc.postId) || null);
+    } else {
+      setSelectedPost(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    syncFromLocation();
+    window.addEventListener('popstate', syncFromLocation);
+    return () => window.removeEventListener('popstate', syncFromLocation);
+  }, [syncFromLocation]);
+
+  const navigateTo = useCallback((page, item = null, options = {}) => {
+    const nextCategory = options.category ?? (page === 'shop' ? shopFilter : 'All');
+    const nextBrand = options.brand ?? (page === 'shop' ? brandFilter : 'All Brands');
+
     if (page === 'product' && item) setSelectedProduct(item);
     if (page === 'blog-post' && item) setSelectedPost(item);
+    if (page === 'shop') {
+      setShopFilter(nextCategory);
+      setBrandFilter(nextBrand);
+    }
+
     setCurrentPage(page);
     setMobileMenuOpen(false);
-    setRoute("app");
-    if (window.location.pathname !== "/" || window.location.search) {
-      window.history.replaceState(null, "", "/");
+    setCartOpen(false);
+    setRoute('app');
+
+    const nextUrl = buildAppUrl(page, item, nextCategory, nextBrand);
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (currentUrl !== nextUrl) {
+      const stateObj = {
+        page,
+        itemId: item?.id ?? null,
+        category: nextCategory,
+        brand: nextBrand,
+      };
+      if (options.replace) {
+        window.history.replaceState(stateObj, '', nextUrl);
+      } else {
+        window.history.pushState(stateObj, '', nextUrl);
+      }
     }
     window.scrollTo(0, 0);
-  };
+  }, [shopFilter, brandFilter]);
 
   const addToCart = (product, quantity = 1) => {
     setCart(prev => {
@@ -4335,13 +4425,11 @@ export default function CosmatrixApp() {
         toggleCart={() => setCartOpen(true)}
         mobileMenuOpen={mobileMenuOpen}
         setMobileMenuOpen={setMobileMenuOpen}
-        setShopFilter={setShopFilter}
-        setBrandFilter={setBrandFilter}
         setSearchQuery={setSearchQuery}
       />
 
       <main className="flex-grow">
-        {currentPage === 'home' && <HomeView navigateTo={navigateTo} addToCart={addToCart} setShopFilter={setShopFilter} />}
+        {currentPage === 'home' && <HomeView navigateTo={navigateTo} addToCart={addToCart} />}
         {currentPage === 'shop' && <ShopView navigateTo={navigateTo} addToCart={addToCart} filter={shopFilter} setFilter={setShopFilter} brandFilter={brandFilter} setBrandFilter={setBrandFilter} searchQuery={searchQuery} setSearchQuery={setSearchQuery} />}
         {currentPage === 'product' && selectedProduct && <ProductView product={selectedProduct} addToCart={addToCart} navigateTo={navigateTo} />}
         {currentPage === 'blog' && <BlogView navigateTo={navigateTo} />}

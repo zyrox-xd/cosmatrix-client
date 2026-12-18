@@ -3,13 +3,10 @@ import { Helmet } from 'react-helmet';
 import { ShoppingBag, Menu, X, Instagram, Facebook, Linkedin, ArrowRight, Trash2, Plus, Minus, Mail, Phone, MapPin, ShieldCheck, Building2, Stethoscope, FileText, Award, Search, ChevronRight, Filter, Check, ChevronDown, Star, Sparkles, Truck, Globe, ArrowLeft, Calendar, User, Grid, List, ArrowUpRight, ArrowUpDown, Thermometer, Clock, Map, SlidersHorizontal } from 'lucide-react';
 
 /* --- CONFIGURATION --- */
-const EMAILJS_SERVICE_ID = import.meta.env.VITE_EMAILJS_SERVICE_ID || "service_f4a32p2";
-const EMAILJS_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_TEMPLATE_ID || "template_80rehng";
-const EMAILJS_PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY || "cdc4JC6h-iGdLJOCC";
-
 const RAZORPAY_API_URL =
   import.meta.env.VITE_API_BASE_URL || "https://cosmatrix-server.onrender.com/api/razorpay";
 const RAZORPAY_KEY_ID = import.meta.env.VITE_RAZORPAY_KEY_ID || "";
+const API_BASE_URL = RAZORPAY_API_URL.replace(/\/razorpay\/?$/, "");
 
 /* ------------------------------------------------------------------
    ✅ FIX: DEFENSIVE FETCH HELPER — never throws, returns structured result
@@ -2475,7 +2472,7 @@ const Navigation = ({ currentPage, setCurrentPage, cartCount, toggleCart, mobile
 };
 
 /* ------------------------------------------------------------------
-   ✅ FIX: PAYMENT SUCCESS VIEW — re-verifies server-side
+   PAYMENT SUCCESS VIEW — server re-verification + Resend email
 ------------------------------------------------------------------ */
 const verifyOrderOnServer = async (orderId, paymentId) => {
   const url = `${RAZORPAY_API_URL}/order/${encodeURIComponent(orderId)}`;
@@ -2509,7 +2506,7 @@ const verifyOrderOnServer = async (orderId, paymentId) => {
 };
 
 const PaymentSuccessView = ({ navigateTo, showToast }) => {
-  const [status, setStatus] = useState('processing');
+  const [status, setStatus] = useState("processing");
   const processingRef = useRef(false);
 
   useEffect(() => {
@@ -2518,42 +2515,37 @@ const PaymentSuccessView = ({ navigateTo, showToast }) => {
 
     const processOrder = async () => {
       const queryParams = new URLSearchParams(window.location.search);
-      const orderId = queryParams.get('order_id');
-      const paymentId = queryParams.get('payment_id');
-      const statusParam = queryParams.get('status');
-      const successParam = queryParams.get('order_success');
+      const orderId = queryParams.get("order_id");
+      const paymentId = queryParams.get("payment_id");
+      const statusParam = queryParams.get("status");
+      const successParam = queryParams.get("order_success");
 
-      if (successParam !== '1' || statusParam !== 'PAID' || !orderId || !paymentId) {
-        setStatus('error');
+      if (successParam !== "1" || statusParam !== "PAID" || !orderId || !paymentId) {
+        setStatus("error");
         return;
       }
 
-      const storedCart = JSON.parse(localStorage.getItem('temp_cart') || '[]');
-      const storedUser = JSON.parse(localStorage.getItem('temp_user') || '{}');
+      const storedCart = JSON.parse(localStorage.getItem("temp_cart") || "[]");
+      const storedUser = JSON.parse(localStorage.getItem("temp_user") || "{}");
 
       if (storedCart.length === 0) {
-        setStatus('error');
+        setStatus("error");
         return;
       }
 
-      // ✅ FIX: Server-side re-verification (defends against forged URL params)
       const serverCheck = await verifyOrderOnServer(orderId, paymentId);
 
       if (!serverCheck.ok) {
-        if (serverCheck.reason === 'not_found') {
-          // Backend restarted (in-memory store wiped). Proceed with local check
-          // — payment succeeded because /verify approved it before redirect.
-          console.warn("Server lost order record (likely cold start). Falling back to local verification.");
-        } else if (serverCheck.reason === 'not_verified') {
-          setStatus('error');
-          return;
+        if (serverCheck.reason === "not_found") {
+          console.warn(
+            "Server lost order record (likely cold start). Falling back to local verification."
+          );
         } else {
-          setStatus('error');
+          setStatus("error");
           return;
         }
       }
 
-      // Prefer server-verified amount (anti-tamper)
       const localTotal = storedCart.reduce(
         (sum, item) => sum + item.price * item.quantity,
         0
@@ -2563,7 +2555,10 @@ const PaymentSuccessView = ({ navigateTo, showToast }) => {
       const totalAmount = serverTotal ?? localTotal;
 
       const orderItemsHTML = storedCart
-        .map(item => `• <b>${item.name}</b> (Brand: ${item.brand}) <br/> Qty: ${item.quantity} | Price: ₹${item.price}`)
+        .map(
+          (item) =>
+            `• <b>${item.name}</b> (Brand: ${item.brand}) <br/> Qty: ${item.quantity} | Price: ₹${item.price}`
+        )
         .join("<br/><br/>");
 
       const emailParams = {
@@ -2578,20 +2573,19 @@ const PaymentSuccessView = ({ navigateTo, showToast }) => {
       };
 
       try {
-        if (!window.emailjs) {
-          const script = document.createElement("script");
-          script.src = "https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js";
-          script.async = true;
-          document.body.appendChild(script);
-          await new Promise((resolve) => (script.onload = resolve));
-        }
-
-        await window.emailjs.send(
-          EMAILJS_SERVICE_ID,
-          EMAILJS_TEMPLATE_ID,
-          emailParams,
-          EMAILJS_PUBLIC_KEY
+        const emailRes = await fetchJson(
+          `${API_BASE_URL}/send-order-email`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(emailParams),
+          },
+          30000
         );
+
+        if (!emailRes.ok || !emailRes.data?.success) {
+          throw new Error(emailRes.data?.message || "Resend email dispatch failed");
+        }
 
         localStorage.removeItem("temp_cart");
         localStorage.removeItem("temp_user");
@@ -2601,7 +2595,10 @@ const PaymentSuccessView = ({ navigateTo, showToast }) => {
       } catch (error) {
         console.error("Email processing anomaly detected:", error);
         setStatus("error");
-        showToast("Payment processed successfully; inventory logging failed.", "error");
+        showToast(
+          "Payment processed successfully; email notification failed.",
+          "error"
+        );
       }
     };
 
@@ -2627,10 +2624,7 @@ const PaymentSuccessView = ({ navigateTo, showToast }) => {
             Thank you for shopping with COSMATRIX. Your order details have been
             sent to our admin team.
           </p>
-          <Button
-            onClick={() => navigateTo("home")}
-            className="w-full"
-          >
+          <Button onClick={() => navigateTo("home")} className="w-full">
             Return to Home
           </Button>
           <div className="mt-4 text-xs text-gray-400">Powered by Zomaxa Agency</div>
@@ -2643,8 +2637,9 @@ const PaymentSuccessView = ({ navigateTo, showToast }) => {
             Something went wrong
           </h2>
           <p className="text-gray-500 mb-6">
-            We could not verify your payment successfully. If amount is debited,
-            please contact support with your payment reference.
+            We could not verify your payment or dispatch confirmation successfully.
+            If the amount was debited, please contact support with your payment
+            reference.
           </p>
           <Button onClick={() => navigateTo("contact")}>Contact Support</Button>
         </div>
@@ -2652,6 +2647,8 @@ const PaymentSuccessView = ({ navigateTo, showToast }) => {
     </div>
   );
 };
+
+
 
 /* ------------------------------------------------------------------
    ✅ FIX: CART DRAWER — submitting state prevents double-click
